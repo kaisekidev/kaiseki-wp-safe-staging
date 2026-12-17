@@ -1,0 +1,228 @@
+# kaiseki/wp-safe-staging
+
+A copy of a live WordPress site is dangerous: it has the real customers, the real keys and the real waiting jobs. This must-use plugin makes such a staging site do nothing outward and closes it to visitors. You can open single things for a limited time, and they close by themselves. On production the plugin does nothing.
+
+On a protected site:
+
+| What | Closed | When you open it |
+|---|---|---|
+| Visitors | Only logged-in users see the site. Others get a page with a login link. | Everybody sees the site. Search engines still get `noindex`. |
+| Mail | Nothing is sent. The sending code gets "sent", and administrators find the mail under Tools. | Mail goes only to the addresses that the project allows. |
+| Cron and queues | No job runs by itself (WP-Cron and Action Scheduler). You can run one job by hand. | New jobs run. Jobs from before do not (see below). |
+| Other services | Requests that write are blocked. Requests that read (`GET`, `HEAD`) go out. | One service at a time, with the rules of the project. |
+| Payments | Only test mode. There is no switch. | – |
+
+## Installation
+
+Requires PHP 8.2 and WordPress 6.2 or newer. Tested with WordPress 6.9 and 7.0.
+
+```bash
+composer require kaiseki/wp-safe-staging
+```
+
+1. The package must land in the folder `wp-safe-staging` of the must-use plugins. Bedrock does this already. Elsewhere, set `installer-paths` for `type:wordpress-muplugin`, or copy the folder there: it also works without Composer.
+2. Copy `loader/00-safe-staging.php` into the folder of the must-use plugins and **commit it**. It loads the package before all other plugins. When the package is missing or broken, it closes a protected site with an error 503 and leaves production alone.
+3. Write the settings file `config/safe-staging.php` (next section) and commit it.
+4. Add the check to the deploy (see "Check the environment").
+
+Other places are possible with two constants in the configuration: `SAFE_STAGING_PACKAGE` (the folder of the package) and `SAFE_STAGING_CONFIG` (the settings file). The default settings file is `config/safe-staging.php`, two folders above WordPress, as in Bedrock.
+
+### Classic WordPress
+
+Set these in `wp-config.php`, above the line that loads `wp-settings.php`. Keep the settings file outside the public folder if you can.
+
+```php
+define('WP_HOME', 'https://shop.example.com'); // on staging: https://staging.shop.example.com
+define('WP_ENVIRONMENT_TYPE', 'production');   // on staging: staging
+define('SAFE_STAGING_CONFIG', dirname(__DIR__) . '/safe-staging.php');
+```
+
+### Sites with a page cache
+
+WordPress loads a page cache (`advanced-cache.php`) before all plugins, so an old cached page could go out to visitors. Set `WP_CACHE` to `false` on staging. Or add this line to `config/application.php` (Bedrock) or `wp-config.php`, and the cache stays off on every protected site:
+
+```php
+if (is_file($file = dirname(__DIR__) . '/web/app/mu-plugins/wp-safe-staging/early.php')) { require_once $file; }
+```
+
+Keep the `is_file`: without it, a missing package stops production. The check reports a protected site that has its page cache on without this line. A cache in front of PHP (Nginx, Varnish, a CDN) is outside of WordPress: switch it off on staging and empty it.
+
+## Settings
+
+Only `production_hosts` is necessary. This is a complete example for an invented shop:
+
+```php
+<?php
+
+return [
+    // The host names of the production site. "www." makes no difference.
+    'production_hosts' => ['shop.example.com'],
+
+    // Environments where visitors are not blocked. Mail, jobs and services are closed there too.
+    'visitors_in' => ['local', 'development'],
+
+    // Administrators with one of these addresses may open things. Without this, only WP-CLI can.
+    'openers' => ['@agency.example'],
+    'default_hours' => 2,
+    'max_hours' => 24,
+
+    // Open mail goes only to these addresses: a full address, or a domain with "@".
+    'mail_to' => ['@agency.example', 'orders@shop.example.com'],
+    // Only for a mail plugin that sends through a web service: the request that sends.
+    'mail_requests' => [
+        ['host' => 'api.mailservice.example', 'method' => 'POST', 'path' => '/v3/send'],
+    ],
+
+    // Requests that write and are always allowed.
+    'allow_requests' => [
+        ['host' => 'search.example.net', 'method' => ['POST', 'PUT', 'DELETE'], 'path' => '/staging-shop-*'],
+        ['host' => 'api.tax.example', 'method' => 'POST', 'path' => '/v1/calculate'],
+    ],
+    // Requests that are never allowed, also when they only read.
+    'block_requests' => [
+        ['host' => 'monitor.example.net', 'method' => '*', 'path' => '/heartbeat/*'],
+    ],
+
+    // Services that a person can open. The name appears on the admin page.
+    'services' => [
+        'newsletter' => [
+            ['host' => '*.newsletter.example', 'method' => ['POST', 'PUT'], 'path' => '/3.0/lists/*'],
+        ],
+    ],
+
+    // More payment methods that move no money. Bank transfer, cheque and cash on delivery are built in.
+    'gateways' => ['invoice'],
+
+    // How long the lists of mail and requests keep entries, and how many.
+    'log_days' => 3,
+    'log_max' => 200,
+];
+```
+
+A rule needs `host`, `method` and `path`. `*.example.com` stands for all subdomains, the method `*` for all methods, and `*` in a path for any text. In a rule that allows, this text cannot contain a comma.
+
+**A mistake protects more, never less.** An unknown key or a wrong type is an error on the admin page and in `wp staging check`. With an unknown key, no environment is open to visitors. With a wrong rule in `block_requests`, all requests stop. Production does not read more than `production_hosts`, so a mistake there cannot hurt it.
+
+## Which sites are protected
+
+The host decides. When `WP_HOME` is one of the `production_hosts`, the site is production. Every other host is protected. The name of the environment (`WP_ENV`, or `WP_ENVIRONMENT_TYPE`) must agree. When no name is set, WordPress takes `production`:
+
+| Host | Name | Result |
+|---|---|---|
+| production host | `production` | not protected |
+| production host | another name, also a typing mistake such as `prod` | **not protected**, with a warning: the live site must never stop |
+| other host | `production` | **protected**, with a warning |
+| other host | any other name | protected |
+| no `WP_HOME`, or no `production_hosts` | `staging`, `development`, `local`, `test` | protected, with a warning |
+| no `WP_HOME`, or no `production_hosts` | anything else | not protected, with a warning |
+
+A warning is a red notice for administrators, and `wp staging check` fails.
+
+**One risk stays with you:** when production moves to a new domain, add this domain to `production_hosts` first. Without it, the new production site is protected: no mail, no jobs, no visitors. The check in the deploy finds this.
+
+### Check the environment
+
+Run this in the deploy, after the new files and the `.env` are in place and before the new version goes live. It needs no database and ends with the code 1 when something is wrong. `--stage` is what the deploy believes, so a wrong `.env` shows.
+
+```bash
+php web/app/mu-plugins/wp-safe-staging/bin/check.php --stage=production --root=/path/of/the/new/release
+```
+
+With Deployer, for example:
+
+```php
+task('deploy:check-stage', function () {
+    run('cd {{release_path}} && {{bin/php}} web/app/mu-plugins/wp-safe-staging/bin/check.php --stage={{labels.stage}} --root={{release_path}}');
+});
+before('deploy:symlink', 'deploy:check-stage');
+```
+
+`bin/check.php` reads the configuration of Bedrock. On a classic site, use `wp staging check --stage=production`.
+
+## Open and close
+
+Under **Tools → Protected site**, or with WP-CLI:
+
+```bash
+wp staging status                  # what is open
+wp staging allow mail --for=2h     # visitors, mail, cron or service:NAME; 30m, 2h, …
+wp staging close mail              # or: close all
+wp staging check --stage=staging   # is the environment correct?
+wp staging mail                    # caught mail; "wp staging mail 12" shows one
+wp staging requests                # blocked requests
+```
+
+- An opening ends by its time, not by a job.
+- A fresh copy of the database closes everything, and a row that somebody changed by hand is worthless: each opening is signed for this site and this database.
+- On the admin page, only administrators whose address is in `openers` can open things. Others cannot give themselves such an address and cannot edit these accounts. Other administrators can see the page, but not the text of a mail to an opener, such as a link to set a new password.
+- Every logged-in user can see the site, with any role.
+- This protects against mistakes, not against an administrator who wants to do damage: an administrator who can install plugins can run any code.
+
+### Jobs from before
+
+A copy of production has hundreds of overdue jobs: reminders, renewals, exports. They must not all run at the moment when somebody opens cron. So, on opening:
+
+- a **repeated** job moves to its next normal time,
+- a **single** job goes on hold: it stays in the list, ten years ahead, and runs only by hand.
+
+Jobs that are made while cron is open run as usual. One job by hand is always possible, also when cron is closed: "Run now" in [WP Crontrol](https://wordpress.org/plugins/wp-crontrol/), "Run" in Action Scheduler, or `wp cron event run NAME`. `wp cron event run --due-now` and `--all` do nothing while cron is closed, and say so.
+
+### Blocked requests
+
+The code that sends gets a `WP_Error`, as if the other server did not answer. Plugins expect this case. An invented good answer could make them store a wrong state, for example "this contact exists there".
+
+Some requests use `POST` but only read. These work always: the update checks of WordPress, the Elasticsearch calls `_search`, `_msearch`, `_mget` and `_count`, and Stripe with a test key. Heartbeats that tell a monitor "production is fine" are blocked although they read: Better Stack, UptimeRobot, StatusCake, Healthchecks, Cronitor and Dead Man's Snitch are built in, others go into `block_requests`.
+
+**Elasticsearch:** give staging its own index prefix and allow only this prefix, as in the example. Do not allow `/_bulk` without an index: there the names are in the body, and the plugin does not look at the body. `/staging-shop-*` also allows `/staging-shop-x/_bulk`, where a body can name another index.
+
+### Payments
+
+WooCommerce offers only payment methods that move no money, and Stripe in test mode. The live keys of Stripe read as empty. They stay in the database, also when somebody saves the settings page. A request with a live Stripe key is blocked, also when it only reads.
+
+## Your own code
+
+WordPress cannot stop everything. Ask before your own code writes to another server:
+
+```php
+if (function_exists('safe_staging_is_closed') && safe_staging_is_closed('service:newsletter')) {
+    return;
+}
+```
+
+The answer is always `false` on production. The kinds are `visitors`, `mail`, `cron` and `service:NAME`.
+
+## What this plugin cannot stop
+
+- Code that does not use the HTTP functions of WordPress: own cURL, Guzzle, most SDKs, SOAP, FTP, sockets. Also a call of the `Requests` library with its own `transport` option. Error reports, for example from Sentry, go out through such a way: this is wanted.
+- A mail that a program sends without `wp_mail()` and PHPMailer, for example with PHP's `mail()`.
+- A `GET` that changes something at the other server. Add it to `block_requests`.
+- What the browser sends: analytics, tag managers, chats, embedded forms, payment fields. Use test keys there, or leave the script out on staging.
+- What others send to staging: webhooks get an error 403 while visitors are blocked.
+- Files that the web server sends without PHP, such as uploads. Protect them in the server.
+- Application passwords: a client outside gets an error 401 while visitors are blocked.
+- A multisite network: not tested.
+
+[Restricted Site Access](https://wordpress.org/plugins/restricted-site-access/) is a second line for visitors: when it is installed, it is always active on a protected site, and its "Deactivate" link is gone. It is not necessary.
+
+## On production
+
+The plugin adds no hook, no option, no table and no admin page; only WP-CLI gets the command `wp staging`. It reads the settings file and compares the host. Only when the environment is wrong, administrators get a notice.
+
+On a protected site it makes the table `PREFIX_safe_staging_log` and the options `safe_staging_openings` and `safe_staging_cleaned`. The table has the text of caught mail. It is not in the search or in the WordPress export, but it is in a copy of the database: leave it out when you pass one on.
+
+## Why there is no ConfigProvider
+
+Other Kaiseki packages register through a `ConfigProvider` and [`kaiseki/wp-hook`](https://github.com/kaisekidev/kaiseki-wp-hook). This one must work before the project's own code starts, when the project's code is broken, and in projects without a container. So it has its own loader and a settings file that is a plain array.
+
+## Development
+
+```bash
+composer install
+composer check
+```
+
+`tests/wordpress` has the checks that need a real WordPress: see [its README](tests/wordpress/README.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
