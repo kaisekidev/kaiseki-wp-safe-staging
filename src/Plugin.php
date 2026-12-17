@@ -52,7 +52,7 @@ final class Plugin
         $config = new Config($environment->settings);
         $openings = new Openings($database, $config, $home, Openings::secretFromConfiguration());
         $log = new Log($database, $config);
-        $openers = new Openers($config->openers);
+        $openers = new Openers($database, $config->openers);
         $cron = new CronGuard($database, $openings);
         $mail = new MailGuard($openings, $config, $log);
         $blocksVisitors = !in_array($environment->name, $config->visitorsIn, true);

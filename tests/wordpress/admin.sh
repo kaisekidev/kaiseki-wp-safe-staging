@@ -44,6 +44,10 @@ api=$(nonce ${name}other wp_rest)
 rest ${name}other "$api" "email=${name}new@team.example" "/$d" >/dev/null; ok "REST: no other account gets an address of the openers" "${name}sub@example.invalid" "$(field $d user_email)"
 rest ${name}other "$api" "email=${name}new@team.example" "/$b" >/dev/null; ok "REST: … not the own one either" "${name}other@example.invalid" "$(field $b user_email)"
 rest ${name}other "$api" "username=${name}x&email=${name}x@team.example&password=x&roles=administrator" "" >/dev/null; ok "REST: … and no new one" "" "$(wp user get ${name}x --field=ID 2>/dev/null)"
+# WordPress calls itself "installing" there, on every site.
+activate() { as ${name}other -H "X-WP-Nonce: $api" -d "$1" "$base$wp/wp-activate.php?rest_route=/wp/v2/users$2"; }
+ok "wp-activate.php answers REST" 200 "$(activate "email=${name}new@team.example" /me)"; ok "… and gives the own account no address of the openers" "${name}other@example.invalid" "$(field $b user_email)"
+activate "username=${name}y&email=${name}y@team.example&password=x&roles=administrator" "" >/dev/null; ok "… and makes no new account with one" "" "$(wp user get ${name}y --field=ID 2>/dev/null)"
 ok "REST: other changes of other accounts work" 200 "$(rest ${name}other "$api" 'first_name=New' "/$d")"
 before=$(field $c user_pass)
 ok "REST: no role for an account with an address of the openers" 403 "$(rest ${name}other "$api" 'roles=administrator' "/$c")"
@@ -65,5 +69,5 @@ as nobody "$base$wp/wp-login.php?action=register" >/dev/null; ok "closed: nobody
 wp staging allow visitors >/dev/null
 as nobody "$base$wp/wp-login.php?action=register" >/dev/null; ok "open: people can register again" '[1-9]' "$(grep -c 'id="registerform"' "$tmp/body")"
 wp staging close all >/dev/null; wp option update users_can_register "$registration" >/dev/null
-wp user delete $a $b $c $d --yes --reassign=1 >/dev/null 2>&1
+wp user delete $a $b $c $d $(wp user get ${name}y --field=ID 2>/dev/null) --yes --reassign=1 >/dev/null 2>&1
 rm -rf "$tmp"

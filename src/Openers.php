@@ -6,6 +6,7 @@ namespace Kaiseki\WordPress\SafeStaging;
 
 use WP_Error;
 use WP_User;
+use wpdb;
 
 use function __;
 use function add_action;
@@ -33,7 +34,7 @@ final class Openers
 {
     public const CAPABILITY = 'manage_options';
 
-    public function __construct(private readonly AddressList $addresses)
+    public function __construct(private readonly wpdb $database, private readonly AddressList $addresses)
     {
     }
 
@@ -139,7 +140,20 @@ final class Openers
 
     private function mayGiveAddress(): bool
     {
-        // The installer makes the first account. There is nobody yet who could allow it.
-        return (defined('WP_CLI') && WP_CLI === true) || wp_installing() || $this->mayOpen(wp_get_current_user());
+        return (defined('WP_CLI') && WP_CLI === true)
+            || $this->isFirstAccount()
+            || $this->mayOpen(wp_get_current_user());
+    }
+
+    /**
+     * The installer makes the first account: there is nobody yet who could allow it. wp_installing()
+     * alone proves nothing, because wp-activate.php sets it on every site.
+     */
+    private function isFirstAccount(): bool
+    {
+        return wp_installing() && $this->database->get_var((string)$this->database->prepare(
+            'SELECT EXISTS (SELECT 1 FROM %i)',
+            $this->database->users
+        )) === '0';
     }
 }
