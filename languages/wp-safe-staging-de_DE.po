@@ -19,6 +19,9 @@ msgstr "%1$s: offen bis %2$s, geöffnet von %3$s"
 msgid "You may not open or close anything on this site."
 msgstr "Sie dürfen auf dieser Website nichts öffnen oder schließen."
 
+msgid "This did not work. Go back and look at what is open now."
+msgstr "Das hat nicht funktioniert. Gehen Sie zurück und sehen Sie nach, was jetzt offen ist."
+
 msgid "Protection of this site:"
 msgstr "Schutz dieser Website:"
 
