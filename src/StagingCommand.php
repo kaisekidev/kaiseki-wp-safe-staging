@@ -90,7 +90,11 @@ final class StagingCommand
             ? $this->seconds($options['for'], $plugin->config->maxSeconds)
             : $plugin->config->defaultSeconds;
         if (!$plugin->openings->open($kind, $seconds, 'WP-CLI')) {
-            WP_CLI::error('This did not work. "wp staging check" may show why.');
+            WP_CLI::error('This did not work: it is still closed. Either the database did not take the change, or "wp staging check" shows why.');
+        }
+        $held = $plugin->cron->putOnHold();
+        if ($held > 0) {
+            WP_CLI::log(sprintf('Single jobs from before that went on hold: %d. They run only by hand.', $held));
         }
         WP_CLI::success(sprintf('Open until %s: %s.', AdminBar::time(time() + $seconds), $kind));
     }
@@ -111,7 +115,9 @@ final class StagingCommand
         if (!in_array($arguments[0], ['all', ...$plugin->openings->kinds()], true)) {
             WP_CLI::error(sprintf('Unknown kind "%s".', $arguments[0]));
         }
-        $plugin->openings->close($arguments[0]);
+        if (!$plugin->openings->close($arguments[0])) {
+            WP_CLI::error(sprintf('This did not work: "%s" is still open. The database did not take the change.', $arguments[0]));
+        }
         WP_CLI::success(sprintf('Closed: %s.', $arguments[0]));
     }
 

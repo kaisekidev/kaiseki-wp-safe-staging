@@ -24,7 +24,7 @@ use function str_starts_with;
 use function strlen;
 use function substr;
 use function time;
-use function update_option;
+use function wp_cache_delete;
 use function wp_json_encode;
 
 use const ARRAY_FILTER_USE_KEY;
@@ -138,6 +138,7 @@ final class Openings
         if (!$this->canOpen() || !in_array($kind, $this->kinds(), true) || $seconds < 1) {
             return false;
         }
+        $this->openings = null;
         $openings = $this->all();
         if (str_starts_with($kind, self::SERVICE)) {
             $openings = $this->withoutServices($openings);
@@ -148,7 +149,8 @@ final class Openings
             'until' => time() + min($seconds, $this->config->maxSeconds),
             'by' => $by,
         ];
-        if ($kind === self::CRON) {
+        // While cron is open, waiting jobs are new ones: they run as usual.
+        if ($kind === self::CRON && !$this->isOpen(self::CRON)) {
             do_action('safe_staging_before_cron_opens');
         }
         $this->save($openings);
@@ -158,12 +160,17 @@ final class Openings
 
     /**
      * @param string $kind one kind, or "all"
+     *
+     * @return bool whether it is closed now
      */
-    public function close(string $kind): void
+    public function close(string $kind): bool
     {
+        $this->openings = null;
         $openings = $this->all();
         unset($openings[$kind]);
         $this->save($kind === 'all' ? [] : $openings);
+
+        return $kind === 'all' ? $this->all() === [] : !$this->isOpen($kind);
     }
 
     /**
@@ -236,6 +243,9 @@ final class Openings
     }
 
     /**
+     * Straight to the database, as in load(): update_option() compares with the object cache, and
+     * writes nothing when an old value there is equal.
+     *
      * @param array<string, Opening> $openings
      */
     private function save(array $openings): void
@@ -244,7 +254,15 @@ final class Openings
         foreach ($openings as $opening) {
             $rows[] = $opening + ['signature' => $this->signature($opening)];
         }
-        update_option(self::OPTION, (string)wp_json_encode($rows), false);
+        $this->database->query((string)$this->database->prepare(
+            'INSERT INTO %i (option_name, option_value, autoload) VALUES (%s, %s, %s)
+            ON DUPLICATE KEY UPDATE option_value = VALUES(option_value)',
+            $this->database->options,
+            self::OPTION,
+            (string)wp_json_encode($rows),
+            'no'
+        ));
+        wp_cache_delete(self::OPTION, 'options');
         $this->openings = null;
         $this->tableCreated = null;
     }

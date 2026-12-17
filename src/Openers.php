@@ -26,7 +26,7 @@ use const PHP_INT_MAX;
  *
  * The accounts on a staging site are a copy, and its mail is readable for every administrator. So
  * an address alone proves little: here, other accounts cannot get such an address, and other
- * administrators cannot change such an account.
+ * administrators cannot change an account that has one, whatever its role is.
  */
 final class Openers
 {
@@ -127,7 +127,7 @@ final class Openers
         $target = get_userdata((int)$arguments[0]);
         $actor = get_userdata($userId);
         if (
-            $target instanceof WP_User && $this->mayOpen($target)
+            $target instanceof WP_User && $this->addresses->contains($target->user_email)
             && !($actor instanceof WP_User && $this->mayOpen($actor))
         ) {
             return ['do_not_allow'];

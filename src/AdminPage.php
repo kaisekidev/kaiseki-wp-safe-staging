@@ -87,10 +87,17 @@ final class AdminPage
         }
         $kind = is_string($_POST['kind'] ?? null) ? wp_unslash($_POST['kind']) : '';
         if (isset($_POST['close'])) {
-            $this->plugin->openings->close($kind);
+            $isDone = $this->plugin->openings->close($kind);
         } else {
             $hours = is_numeric($_POST['hours'] ?? null) ? (float)$_POST['hours'] : 0.0;
-            $this->plugin->openings->open($kind, (int)($hours * HOUR_IN_SECONDS), $user->user_login);
+            $isDone = $this->plugin->openings->open($kind, (int)($hours * HOUR_IN_SECONDS), $user->user_login);
+        }
+        if (!$isDone) {
+            wp_die(
+                esc_html__('This did not work. Go back and look at what is open now.', 'wp-safe-staging'),
+                '',
+                ['response' => 500, 'back_link' => true]
+            );
         }
         wp_safe_redirect(self::url());
         exit;

@@ -17,6 +17,8 @@ final class AddressListTest extends TestCase
     {
         yield 'the address' => ['one@example.org', true];
         yield 'another address of its domain' => ['two@example.org', false];
+        yield 'a longer address' => ['otherone@example.org', false];
+        yield 'an address with more behind it' => ['one@example.org.evil.test', false];
         yield 'the domain' => ['any.name+tag@example.com', true];
         yield 'capital letters' => ['Any@EXAMPLE.com', true];
         yield 'a subdomain' => ['a@sub.example.com', false];

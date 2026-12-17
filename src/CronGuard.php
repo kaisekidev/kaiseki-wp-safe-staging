@@ -32,6 +32,7 @@ use function is_scalar;
 use function is_string;
 use function ksort;
 use function time;
+use function wp_cache_delete;
 use function wp_date;
 use function wp_doing_cron;
 use function wp_get_schedules;
@@ -49,7 +50,9 @@ use const PHP_INT_MAX;
 final class CronGuard
 {
     private const HOLD = 10 * YEAR_IN_SECONDS;
-    private const RUN_ONE = 'safe_staging_run';
+    public const RUN_ONE = 'safe_staging_run';
+
+    private int $putOnHold = 0;
 
     public function __construct(private readonly wpdb $database, private readonly Openings $openings)
     {
@@ -66,6 +69,14 @@ final class CronGuard
         if (defined('WP_CLI') && WP_CLI === true) {
             WP_CLI::add_hook('before_run_command', $this->stopCommand(...));
         }
+    }
+
+    /**
+     * How many single jobs went on hold when cron opened in this request.
+     */
+    public function putOnHold(): int
+    {
+        return $this->putOnHold;
     }
 
     /**
@@ -191,8 +202,12 @@ final class CronGuard
 
     private function settle(): void
     {
+        // After an import, an object cache can still have the jobs from before.
+        wp_cache_delete('alloptions', 'options');
+        wp_cache_delete('cron', 'options');
         $schedules = wp_get_schedules();
         $jobs = [];
+        $this->putOnHold = 0;
         $now = time();
         foreach (self::events() as ['time' => $time, 'hook' => $hook, 'key' => $key, 'event' => $event]) {
             if ($time > $now) {
@@ -204,6 +219,7 @@ final class CronGuard
             $interval = $schedules[$schedule]['interval'] ?? $event['interval'] ?? 0;
             $interval = is_numeric($interval) ? (int)$interval : 0;
             $next = $interval > 0 ? $now + $interval - ($now - $time) % $interval : $now + self::HOLD;
+            $this->putOnHold += $interval > 0 ? 0 : 1;
             $jobs[$next][$hook][$key] ??= $event;
         }
         ksort($jobs);
@@ -233,7 +249,7 @@ final class CronGuard
             }
         }
         $held = time() + self::HOLD;
-        $this->database->query((string)$this->database->prepare(
+        $this->putOnHold += (int)$this->database->query((string)$this->database->prepare(
             'UPDATE %i SET scheduled_date_gmt = %s, scheduled_date_local = %s WHERE ' . $overdue,
             $this->actionsTable(),
             gmdate('Y-m-d H:i:s', $held),
