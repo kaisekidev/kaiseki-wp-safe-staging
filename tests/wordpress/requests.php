@@ -73,11 +73,13 @@ foreach ([301, 302, 303, 307, 308] as $code) {
 }
 
 foreach (['/index/_search', '/index/_msearch', '/index/_mget', '/index/_count'] as $path) {
-    wp_remote_post(OUT . $path, ['body' => '{}']);
+    wp_remote_post(IN . $path, ['body' => '{}']);
     ok("Elasticsearch reads: $path", $seen() === ["POST $path"]);
+    wp_remote_post(OUT . $path, ['body' => '{}']);
+    ok("… but not on a server without a rule: $path", $seen() === []);
 }
 foreach (['/_bulk', '/index/_doc', '/index/_update/1', '/index/_delete_by_query', '/_search/x', '/a,b/_bulk'] as $path) {
-    wp_remote_post(OUT . $path, ['body' => '{}']);
+    wp_remote_post(IN . $path, ['body' => '{}']);
     ok("Elasticsearch writes are blocked: $path", $seen() === []);
 }
 wp_remote_post(IN . '/staging-site/_bulk', ['body' => '{}']);

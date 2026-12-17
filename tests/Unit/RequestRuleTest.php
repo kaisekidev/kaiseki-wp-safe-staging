@@ -25,6 +25,7 @@ final class RequestRuleTest extends TestCase
         yield 'two dots' => ['POST', 'search.example.com', '/staging-a/../production/_bulk', false];
         yield 'two encoded dots' => ['POST', 'search.example.com', '/staging-a/%2E%2e/production/_bulk', false];
         yield 'a second index' => ['POST', 'search.example.com', '/staging-a,production/_bulk', false];
+        yield 'a double slash' => ['POST', 'search.example.com', '/staging-a//production/_bulk', false];
         yield 'an encoded comma' => ['POST', 'search.example.com', '/staging-a%2Cproduction/_bulk', false];
     }
 
@@ -54,7 +55,12 @@ final class RequestRuleTest extends TestCase
     {
         $rule = RequestRule::fromSettings(['host' => 'a.example.com', 'method' => '*', 'path' => '/ping/*']);
 
-        self::assertTrue($rule?->blocks('GET', 'a.example.com', '/ping/a,b/../c'));
+        self::assertNotNull($rule);
+        self::assertTrue($rule->blocks('GET', 'a.example.com', '/ping/a,b/../c'));
+        self::assertTrue($rule->blocks('GET', 'a.example.com', '//ping/1'));
+        self::assertTrue($rule->blocks('GET', 'a.example.com', '/.//ping/1'));
+        self::assertTrue($rule->blocks('GET', 'a.example.com', '/%70ing/1'));
+        self::assertFalse($rule->blocks('GET', 'a.example.com', '/pong/1'));
     }
 
     /**

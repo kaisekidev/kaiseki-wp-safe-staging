@@ -15,6 +15,8 @@ use function is_array;
 use function is_string;
 use function preg_match;
 use function preg_quote;
+use function preg_replace;
+use function rawurldecode;
 use function str_ends_with;
 use function str_starts_with;
 use function strtolower;
@@ -83,8 +85,9 @@ final class RequestRule
      */
     public function allows(string $method, string $host, string $path): bool
     {
-        // cURL resolves "/a/../b" before it sends, and a comma can name a second target.
-        return preg_match('~\.\.|%2e|/\./|%2c~i', $path) !== 1
+        // cURL resolves "/a/../b" before it sends, a comma can name a second target, and servers
+        // read "//" in different ways.
+        return preg_match('~\.\.|%2e|/\./|%2c|//~i', $path) !== 1
             && $this->matches($method, $host, $path, '[^,]*');
     }
 
@@ -97,7 +100,20 @@ final class RequestRule
      */
     public function blocks(string $method, string $host, string $path): bool
     {
-        return $this->matches($method, $host, $path, '.*');
+        $plain = (string)preg_replace('~(?:/\.?(?=/))+~', '', rawurldecode($path));
+
+        return $this->matches($method, $host, $path, '.*') || $this->matches($method, $host, $plain, '.*');
+    }
+
+    /**
+     * Whether the rule is about this host, whatever the method and the path are.
+     *
+     * @param string $host
+     */
+    public function isFor(string $host): bool
+    {
+        return in_array($this->host, [$host, '*'], true)
+            || (str_starts_with($this->host, '*.') && str_ends_with($host, substr($this->host, 1)));
     }
 
     private function matches(string $method, string $host, string $path, string $anyText): bool
@@ -108,9 +124,7 @@ final class RequestRule
         ));
 
         return array_intersect([$method, '*'], $this->methods) !== []
-            && (in_array($this->host, [$host, '*'], true) || (
-                str_starts_with($this->host, '*.') && str_ends_with($host, substr($this->host, 1))
-            ))
+            && $this->isFor($host)
             && preg_match('~^' . $pattern . '$~Ds', $path) === 1;
     }
 }

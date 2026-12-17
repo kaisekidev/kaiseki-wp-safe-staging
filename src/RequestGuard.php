@@ -66,7 +66,7 @@ final class RequestGuard
         ['host' => 'nosnch.in', 'method' => '*', 'path' => '/*'],
     ];
 
-    /** The reading calls of Elasticsearch, on any server. */
+    /** The reading calls of Elasticsearch, on a server that "allow_requests" names. */
     private const SEARCH = '~/(?:_search|_msearch|_mget|_count)$~D';
 
     /** @var list<RequestRule> */
@@ -131,7 +131,11 @@ final class RequestGuard
             return true;
         }
         if ($method === 'POST' && !$changesMethod && preg_match(self::SEARCH, $path) === 1) {
-            return true;
+            foreach ($this->config->allowRequests as $rule) {
+                if ($rule->isFor($host)) {
+                    return true;
+                }
+            }
         }
         $service = $this->openings->openService();
         $rules = [
