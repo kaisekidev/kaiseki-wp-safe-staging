@@ -1,0 +1,296 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Kaiseki\WordPress\SafeStaging;
+
+use wpdb;
+
+use function array_filter;
+use function array_keys;
+use function array_map;
+use function constant;
+use function defined;
+use function do_action;
+use function hash_equals;
+use function hash_hmac;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function min;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function time;
+use function update_option;
+use function wp_json_encode;
+
+use const ARRAY_FILTER_USE_KEY;
+
+/**
+ * What is open now, until when, and who opened it.
+ *
+ * Each opening is signed with the keys from the configuration of this site, its address and the
+ * time when its options table was created. A row from another site, a changed row, and any row
+ * after a database import (which creates the table again) have a wrong signature and count as
+ * closed.
+ *
+ * @phpstan-type Opening array{kind: string, start: int, until: int, by: string}
+ */
+final class Openings
+{
+    public const VISITORS = 'visitors';
+    public const MAIL = 'mail';
+    public const CRON = 'cron';
+    private const SERVICE = 'service:';
+    private const OPTION = 'safe_staging_openings';
+
+    /** @var array<string, Opening>|null */
+    private ?array $openings = null;
+    private ?string $tableCreated = null;
+
+    public function __construct(
+        private readonly wpdb $database,
+        private readonly Config $config,
+        private readonly string $home,
+        private readonly string $secret,
+    ) {
+    }
+
+    /**
+     * The keys and salts of this site, or an empty string when they are missing or too short.
+     */
+    public static function secretFromConfiguration(): string
+    {
+        $secret = '';
+        foreach (['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY'] as $name) {
+            $value = defined($name) ? constant($name) : '';
+            if (!is_string($value) || strlen($value) < 32 || $value === 'put your unique phrase here') {
+                return '';
+            }
+            $secret .= $value;
+        }
+
+        return $secret;
+    }
+
+    public function canOpen(): bool
+    {
+        return $this->secret !== '';
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function kinds(): array
+    {
+        return [
+            self::VISITORS,
+            self::MAIL,
+            self::CRON,
+            ...array_map(static fn(string $name): string => self::SERVICE . $name, array_keys($this->config->services)),
+        ];
+    }
+
+    public function isOpen(string $kind): bool
+    {
+        return isset($this->all()[$kind]);
+    }
+
+    /**
+     * The name of the service that is open, if any.
+     */
+    public function openService(): ?string
+    {
+        foreach (array_keys($this->all()) as $kind) {
+            if (str_starts_with($kind, self::SERVICE)) {
+                return substr($kind, strlen(self::SERVICE));
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, Opening> by kind
+     */
+    public function all(): array
+    {
+        $this->openings ??= $this->load();
+
+        return array_filter(
+            $this->openings,
+            static fn(array $opening): bool => $opening['start'] <= time() && $opening['until'] > time()
+        );
+    }
+
+    /**
+     * Opens one kind. A second service closes the first: only one service is open at a time.
+     *
+     * @param string $kind
+     * @param int    $seconds
+     * @param string $by
+     */
+    public function open(string $kind, int $seconds, string $by): bool
+    {
+        if (!$this->canOpen() || !in_array($kind, $this->kinds(), true) || $seconds < 1) {
+            return false;
+        }
+        $openings = $this->all();
+        if (str_starts_with($kind, self::SERVICE)) {
+            $openings = $this->withoutServices($openings);
+        }
+        $openings[$kind] = [
+            'kind' => $kind,
+            'start' => time(),
+            'until' => time() + min($seconds, $this->config->maxSeconds),
+            'by' => $by,
+        ];
+        if ($kind === self::CRON) {
+            do_action('safe_staging_before_cron_opens');
+        }
+        $this->save($openings);
+
+        return $this->isOpen($kind);
+    }
+
+    /**
+     * @param string $kind one kind, or "all"
+     */
+    public function close(string $kind): void
+    {
+        $openings = $this->all();
+        unset($openings[$kind]);
+        $this->save($kind === 'all' ? [] : $openings);
+    }
+
+    /**
+     * Signs a value with the secret of this site, for one request to itself.
+     *
+     * @param string $value
+     */
+    public function sign(string $value): string
+    {
+        return $this->secret === '' ? '' : hash_hmac('sha256', $value . '|' . $this->home, $this->secret);
+    }
+
+    /**
+     * @return array<string, Opening>
+     */
+    private function load(): array
+    {
+        if (!$this->canOpen()) {
+            return [];
+        }
+        // Straight from the database: an object cache can still hold the row from before an import.
+        $suppressed = $this->database->suppress_errors();
+        $stored = $this->database->get_var((string)$this->database->prepare(
+            'SELECT option_value FROM %i WHERE option_name = %s',
+            $this->database->options,
+            self::OPTION
+        ));
+        $this->database->suppress_errors($suppressed);
+
+        $rows = is_string($stored) ? json_decode($stored, true) : null;
+        $openings = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $opening = $this->verified($row);
+            if ($opening !== null) {
+                $openings[$opening['kind']] = $opening;
+            }
+        }
+
+        return $openings;
+    }
+
+    /**
+     * @param mixed $row
+     *
+     * @return Opening|null
+     */
+    private function verified(mixed $row): ?array
+    {
+        if (
+            !is_array($row)
+            || !is_string($row['kind'] ?? null) || !is_string($row['by'] ?? null)
+            || !is_int($row['start'] ?? null) || !is_int($row['until'] ?? null)
+            || !is_string($row['signature'] ?? null)
+        ) {
+            return null;
+        }
+        $opening = [
+            'kind' => $row['kind'],
+            'start' => $row['start'],
+            'until' => $row['until'],
+            'by' => $row['by'],
+        ];
+        $isValid = in_array($opening['kind'], $this->kinds(), true)
+            && $opening['until'] > time()
+            && $opening['until'] - $opening['start'] <= $this->config->maxSeconds
+            && $this->tableCreated() !== ''
+            && hash_equals($this->signature($opening), $row['signature']);
+
+        return $isValid ? $opening : null;
+    }
+
+    /**
+     * @param array<string, Opening> $openings
+     */
+    private function save(array $openings): void
+    {
+        $rows = [];
+        foreach ($openings as $opening) {
+            $rows[] = $opening + ['signature' => $this->signature($opening)];
+        }
+        update_option(self::OPTION, (string)wp_json_encode($rows), false);
+        $this->openings = null;
+        $this->tableCreated = null;
+    }
+
+    /**
+     * @param Opening $opening
+     */
+    private function signature(array $opening): string
+    {
+        return $this->sign((string)wp_json_encode([
+            $opening['kind'],
+            $opening['start'],
+            $opening['until'],
+            $opening['by'],
+            $this->tableCreated(),
+        ]));
+    }
+
+    /**
+     * Empty when the database does not tell: then nothing counts as open.
+     */
+    private function tableCreated(): string
+    {
+        if ($this->tableCreated === null) {
+            $created = $this->database->get_var((string)$this->database->prepare(
+                'SELECT UNIX_TIMESTAMP(CREATE_TIME) FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s',
+                $this->database->options
+            ));
+            $this->tableCreated = is_string($created) ? $created : '';
+        }
+
+        return $this->tableCreated;
+    }
+
+    /**
+     * @param array<string, Opening> $openings
+     *
+     * @return array<string, Opening>
+     */
+    private function withoutServices(array $openings): array
+    {
+        return array_filter(
+            $openings,
+            static fn(string $kind): bool => !str_starts_with($kind, self::SERVICE),
+            ARRAY_FILTER_USE_KEY
+        );
+    }
+}
