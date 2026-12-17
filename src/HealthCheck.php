@@ -54,6 +54,10 @@ final class HealthCheck
             $problems[] = 'The loader file is not in the folder of the must-use plugins, '
                 . 'so nobody notices when the package is missing.';
         }
+        if (VisitorGuard::pluginError() !== null) {
+            $problems[] = 'Restricted Site Access has an error and does not run. The site stays closed without it: '
+                . VisitorGuard::pluginError();
+        }
         foreach (get_included_files() as $file) {
             if (basename($file) === 'advanced-cache.php') {
                 $problems[] = 'A page cache runs (advanced-cache.php): its pages skip the protection.';

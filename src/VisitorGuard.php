@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Kaiseki\WordPress\SafeStaging;
 
+use Throwable;
 use WP_CLI;
 
 use function __;
 use function add_action;
 use function add_filter;
+use function array_filter;
+use function array_intersect_key;
 use function array_merge;
 use function array_values;
 use function auth_redirect;
@@ -37,6 +40,7 @@ use function wp_doing_ajax;
 use function wp_get_nocache_headers;
 use function wp_installing;
 use function wp_login_url;
+use function wp_register_plugin_realpath;
 use function wp_send_json;
 use function wp_unslash;
 
@@ -55,6 +59,10 @@ use const PHP_URL_PATH;
 final class VisitorGuard
 {
     private const PLUGIN = 'restricted-site-access/restricted_site_access.php';
+    /** What wp-cron.php and "Run now" of WP Crontrol read. */
+    private const CRON_PARAMETERS = ['doing_wp_cron' => 1, 'crontrol-single-event' => 1, CronGuard::RUN_ONE => 1];
+
+    private static ?string $pluginError = null;
 
     public function __construct(private readonly Openings $openings)
     {
@@ -65,10 +73,12 @@ final class VisitorGuard
         add_action('init', $this->block(...), PHP_INT_MIN);
         add_filter('pre_option_blog_public', $this->blogPublic(...), PHP_INT_MAX);
         add_filter('wp_headers', $this->noCacheHeaders(...), PHP_INT_MAX);
+        add_filter('pre_option_users_can_register', $this->registration(...), PHP_INT_MAX);
 
         if (!self::hasPlugin()) {
             return;
         }
+        add_action('muplugins_loaded', $this->loadPlugin(...), PHP_INT_MAX);
         add_filter('option_active_plugins', $this->withPlugin(...), PHP_INT_MAX);
         add_filter('default_option_active_plugins', $this->withPlugin(...), PHP_INT_MAX);
         add_filter('pre_update_option_active_plugins', $this->withPlugin(...), PHP_INT_MAX);
@@ -82,9 +92,43 @@ final class VisitorGuard
         return is_file(WP_PLUGIN_DIR . '/' . self::PLUGIN);
     }
 
+    /**
+     * Why Restricted Site Access does not run although it is installed.
+     */
+    public static function pluginError(): ?string
+    {
+        return self::$pluginError;
+    }
+
+    /**
+     * Loads the plugin shortly before WordPress does it. An error in it must not stop the login: it
+     * is only the second line here.
+     */
+    private function loadPlugin(): void
+    {
+        $file = WP_PLUGIN_DIR . '/' . self::PLUGIN;
+
+        try {
+            wp_register_plugin_realpath($file);
+            include_once $file;
+        } catch (Throwable $error) {
+            self::$pluginError = $error->getMessage();
+        }
+    }
+
     private function block(): void
     {
-        if ($this->openings->isOpen(Openings::VISITORS) || $this->isException() || is_user_logged_in()) {
+        if ($this->openings->isOpen(Openings::VISITORS) || is_user_logged_in()) {
+            return;
+        }
+        if ($this->isScript('wp-cron.php')) {
+            // It shows nothing, and the cron guard decides what runs. No other code gets a question.
+            $_GET = $_REQUEST = array_intersect_key($_GET, self::CRON_PARAMETERS);
+            $_POST = [];
+
+            return;
+        }
+        if ($this->isException()) {
             return;
         }
         if (is_admin() && !wp_doing_ajax()) {
@@ -111,22 +155,31 @@ final class VisitorGuard
     }
 
     /**
-     * The login page, wp-cron.php (it shows nothing, and the cron guard decides what runs), the
-     * command line, and the installer of an empty site.
+     * The login page, the command line, and the installer of an empty site.
      */
     private function isException(): bool
     {
-        if (PHP_SAPI === 'cli') {
-            return true;
-        }
-        $script = is_string($_SERVER['SCRIPT_FILENAME'] ?? null) ? realpath($_SERVER['SCRIPT_FILENAME']) : false;
-        foreach (['wp-login.php', 'wp-cron.php'] as $allowed) {
-            if ($script !== false && $script === realpath(ABSPATH . $allowed)) {
-                return true;
-            }
-        }
+        return PHP_SAPI === 'cli'
+            || $this->isScript('wp-login.php')
+            || (wp_installing() && !is_blog_installed());
+    }
 
-        return wp_installing() && !is_blog_installed();
+    private function isScript(string $name): bool
+    {
+        $script = is_string($_SERVER['SCRIPT_FILENAME'] ?? null) ? realpath($_SERVER['SCRIPT_FILENAME']) : false;
+
+        return PHP_SAPI !== 'cli' && $script !== false && $script === realpath(ABSPATH . $name);
+    }
+
+    /**
+     * Nobody makes an account while the site is closed. The settings page and WP-CLI
+     * still see the stored value.
+     *
+     * @param mixed $value
+     */
+    private function registration(mixed $value): mixed
+    {
+        return PHP_SAPI === 'cli' || is_admin() || $this->openings->isOpen(Openings::VISITORS) ? $value : 0;
     }
 
     private function isRestRequest(): bool
@@ -145,7 +198,7 @@ final class VisitorGuard
      */
     private function blogPublic(): string
     {
-        return self::hasPlugin() && !$this->openings->isOpen(Openings::VISITORS) ? '2' : '0';
+        return self::hasPlugin() && self::$pluginError === null && !$this->openings->isOpen(Openings::VISITORS) ? '2' : '0';
     }
 
     private function isRestricted(mixed $isRestricted): mixed
@@ -171,6 +224,9 @@ final class VisitorGuard
     private function withPlugin(mixed $plugins): array
     {
         $plugins = is_array($plugins) ? array_values($plugins) : [];
+        if (self::$pluginError !== null) {
+            return array_values(array_filter($plugins, static fn(mixed $plugin): bool => $plugin !== self::PLUGIN));
+        }
 
         return in_array(self::PLUGIN, $plugins, true) ? $plugins : [...$plugins, self::PLUGIN];
     }
