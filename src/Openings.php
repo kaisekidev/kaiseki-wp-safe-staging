@@ -142,10 +142,12 @@ final class Openings
             return false;
         }
         $this->openings = null;
+        $now = time();
         // Before anything counts as open, and before the list is read: this can take a while. While
-        // cron is open, waiting jobs are new ones: they run as usual.
+        // cron is open, waiting jobs are new ones: they run as usual. So are jobs that become due
+        // from now on, because another person can open cron in this time.
         if ($kind === self::CRON && !$this->isOpen(self::CRON)) {
-            do_action('safe_staging_before_cron_opens');
+            do_action('safe_staging_before_cron_opens', $now);
         }
 
         return $this->change(function (array $openings) use ($kind, $seconds, $by): array {

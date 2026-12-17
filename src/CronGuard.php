@@ -200,7 +200,10 @@ final class CronGuard
         WP_CLI::halt(0);
     }
 
-    private function settle(): void
+    /**
+     * @param int $now jobs that are due at this time are old
+     */
+    private function settle(int $now): void
     {
         // After an import, an object cache can still have the jobs from before.
         wp_cache_delete('alloptions', 'options');
@@ -208,7 +211,6 @@ final class CronGuard
         $schedules = wp_get_schedules();
         $jobs = [];
         $this->putOnHold = 0;
-        $now = time();
         foreach (self::events() as ['time' => $time, 'hook' => $hook, 'key' => $key, 'event' => $event]) {
             if ($time > $now) {
                 $jobs[$time][$hook][$key] = $event;
@@ -226,17 +228,19 @@ final class CronGuard
         _set_cron_array($jobs);
 
         if ($this->hasActionScheduler()) {
-            $this->settleActions();
+            $this->settleActions($now);
         }
     }
 
-    private function settleActions(): void
+    private function settleActions(int $now): void
     {
-        $overdue = 'status = %s AND claim_id = 0 AND scheduled_date_gmt <= UTC_TIMESTAMP()';
+        $overdue = 'status = %s AND claim_id = 0 AND scheduled_date_gmt <= %s';
+        $due = gmdate('Y-m-d H:i:s', $now);
         $repeated = $this->database->get_col((string)$this->database->prepare(
             'SELECT action_id FROM %i WHERE ' . $overdue . ' AND schedule NOT LIKE %s AND schedule NOT LIKE %s',
             $this->actionsTable(),
             ActionScheduler_Store::STATUS_PENDING,
+            $due,
             '%SimpleSchedule%',
             '%NullSchedule%'
         ));
@@ -248,13 +252,14 @@ final class CronGuard
                 $store->cancel_action($id);
             }
         }
-        $held = time() + self::HOLD;
+        $held = $now + self::HOLD;
         $this->putOnHold += (int)$this->database->query((string)$this->database->prepare(
             'UPDATE %i SET scheduled_date_gmt = %s, scheduled_date_local = %s WHERE ' . $overdue,
             $this->actionsTable(),
             gmdate('Y-m-d H:i:s', $held),
             wp_date('Y-m-d H:i:s', $held),
-            ActionScheduler_Store::STATUS_PENDING
+            ActionScheduler_Store::STATUS_PENDING,
+            $due
         ));
     }
 

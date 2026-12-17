@@ -17,13 +17,10 @@ use Override;
 use PHPUnit\Framework\TestCase;
 
 use function array_diff;
-use function array_key_first;
 use function define;
 use function defined;
 use function json_encode;
-use function reset;
 use function str_repeat;
-use function time;
 
 final class CronGuardTest extends TestCase
 {
@@ -91,7 +88,7 @@ final class CronGuardTest extends TestCase
         self::assertSame([], $this->filters['pre_get_ready_cron_jobs'](null));
     }
 
-    public function testMovesTheJobsOfTheDatabaseAndNotOfAnOldObjectCache(): void
+    public function testMovesTheOldJobsOfTheDatabaseAndNotOfAnOldObjectCache(): void
     {
         $deleted = [];
         Functions\when('wp_cache_delete')->alias(static function (string $key) use (&$deleted): bool {
@@ -118,11 +115,10 @@ final class CronGuardTest extends TestCase
         );
         $this->start();
         self::assertInstanceOf(Closure::class, $settle);
-        $settle();
+        // The job at 5 became due after the command started.
+        $settle(3);
 
-        self::assertCount(1, $written);
-        self::assertGreaterThan(time() + 300000000, array_key_first($written));
-        self::assertCount(2, (array)reset($written));
+        self::assertSame([5 => self::JOBS[5], 3 + 10 * 31536000 => self::JOBS[1]], $written);
     }
 
     private function start(): Openings
