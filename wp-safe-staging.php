@@ -22,14 +22,16 @@ if (!defined('ABSPATH') || defined('SAFE_STAGING_READY')) {
     return;
 }
 
-/**
- * Whether project code must not do this now: "visitors", "mail", "cron" or "service:NAME".
- *
- * For code that WordPress cannot stop, such as an own curl or SOAP client. Always false on production.
- */
-function safe_staging_is_closed(string $kind): bool
-{
-    return class_exists(Plugin::class, false) && Plugin::isClosed($kind);
+if (!function_exists('safe_staging_is_closed')) {
+    /**
+     * Whether project code must not do this now: "visitors", "mail", "cron" or "service:NAME".
+     *
+     * For code that WordPress cannot stop, such as an own curl or SOAP client. Always false on production.
+     */
+    function safe_staging_is_closed(string $kind): bool
+    {
+        return class_exists(Plugin::class, false) && Plugin::isClosed($kind);
+    }
 }
 
 // The folder also works without Composer, when it is only copied.
