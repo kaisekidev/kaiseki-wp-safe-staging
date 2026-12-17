@@ -35,6 +35,7 @@ use function sprintf;
 use function status_header;
 use function str_starts_with;
 use function trim;
+use function WP_CLI\Utils\is_plugin_skipped;
 use function wp_die;
 use function wp_doing_ajax;
 use function wp_get_nocache_headers;
@@ -75,7 +76,7 @@ final class VisitorGuard
         add_filter('wp_headers', $this->noCacheHeaders(...), PHP_INT_MAX);
         add_filter('pre_option_users_can_register', $this->registration(...), PHP_INT_MAX);
 
-        if (!self::hasPlugin()) {
+        if (!self::hasPlugin() || $this->isPluginSkipped()) {
             return;
         }
         add_action('muplugins_loaded', $this->loadPlugin(...), PHP_INT_MAX);
@@ -116,13 +117,22 @@ final class VisitorGuard
         }
     }
 
+    /**
+     * With "wp --skip-plugins" a person can repair a site whose plugins stop PHP, this one too.
+     */
+    private function isPluginSkipped(): bool
+    {
+        return defined('WP_CLI') && WP_CLI === true && is_plugin_skipped(WP_PLUGIN_DIR . '/' . self::PLUGIN);
+    }
+
     private function block(): void
     {
         if ($this->openings->isOpen(Openings::VISITORS) || is_user_logged_in()) {
             return;
         }
         if ($this->isScript('wp-cron.php')) {
-            // It shows nothing, and the cron guard decides what runs. No other code gets a question.
+            // It shows nothing, and the cron guard decides what runs. A plugin that answers a parameter
+            // finds none here, as long as it does not read the address of the request itself.
             $_GET = $_REQUEST = array_intersect_key($_GET, self::CRON_PARAMETERS);
             $_POST = [];
 

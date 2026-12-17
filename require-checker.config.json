@@ -100,7 +100,8 @@
         "mb_strtolower",
         "mb_str_split",
         "wp_cache_delete",
-        "wp_register_plugin_realpath"
+        "wp_register_plugin_realpath",
+        "WP_CLI\\Utils\\is_plugin_skipped"
     ],
     "php-core-extensions": [
         "Core",

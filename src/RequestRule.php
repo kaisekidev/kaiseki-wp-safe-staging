@@ -102,7 +102,7 @@ final class RequestRule
     {
         $plain = (string)preg_replace('~(?:/\.?(?=/))+~', '', rawurldecode($path));
 
-        return $this->matches($method, $host, $path, '.*') || $this->matches($method, $host, $plain, '.*');
+        return $this->matches($method, $host, $path, '.*', 'i') || $this->matches($method, $host, $plain, '.*', 'i');
     }
 
     /**
@@ -116,7 +116,7 @@ final class RequestRule
             || (str_starts_with($this->host, '*.') && str_ends_with($host, substr($this->host, 1)));
     }
 
-    private function matches(string $method, string $host, string $path, string $anyText): bool
+    private function matches(string $method, string $host, string $path, string $anyText, string $flags = ''): bool
     {
         $pattern = implode($anyText, array_map(
             static fn(string $part): string => preg_quote($part, '~'),
@@ -125,6 +125,6 @@ final class RequestRule
 
         return array_intersect([$method, '*'], $this->methods) !== []
             && $this->isFor($host)
-            && preg_match('~^' . $pattern . '$~Ds', $path) === 1;
+            && preg_match('~^' . $pattern . '$~Ds' . $flags, $path) === 1;
     }
 }

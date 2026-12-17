@@ -18,6 +18,7 @@ use function is_numeric;
 use function is_string;
 use function strtolower;
 use function wp_get_current_user;
+use function wp_installing;
 
 use const PHP_INT_MAX;
 
@@ -138,6 +139,7 @@ final class Openers
 
     private function mayGiveAddress(): bool
     {
-        return (defined('WP_CLI') && WP_CLI === true) || $this->mayOpen(wp_get_current_user());
+        // The installer makes the first account. There is nobody yet who could allow it.
+        return (defined('WP_CLI') && WP_CLI === true) || wp_installing() || $this->mayOpen(wp_get_current_user());
     }
 }

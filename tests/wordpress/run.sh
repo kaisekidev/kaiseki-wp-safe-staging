@@ -17,6 +17,7 @@ trap 'kill $server' EXIT
   wp staging allow visitors >/dev/null; bash "$here/visitors.sh" open "$base" "$path" "$@"
   echo "# openings"; file openers.php; bash "$here/openings.sh"
   echo "# admin"; bash "$here/admin.sh" "$base" "$path" "$@"
+  echo "# plugins"; bash "$here/plugins.sh" "$base" "$path" "$@"
   echo "# mail"; file mail.php; wp staging allow mail >/dev/null; file mail-open.php
   if has 'function_exists("wp_mail_smtp")'; then
     echo "# WP Mail SMTP"; wp staging close all >/dev/null; file wp-mail-smtp.php closed

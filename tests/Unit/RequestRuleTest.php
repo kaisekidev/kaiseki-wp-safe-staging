@@ -21,6 +21,7 @@ final class RequestRuleTest extends TestCase
         yield 'another method' => ['DELETE', 'search.example.com', '/staging-a/_doc/1', false];
         yield 'another host' => ['POST', 'example.com', '/staging-a/_bulk', false];
         yield 'another path' => ['POST', 'search.example.com', '/production/_bulk', false];
+        yield 'another case' => ['POST', 'search.example.com', '/Staging-a/_bulk', false];
         yield 'a prefix before the path' => ['POST', 'search.example.com', '/x/staging-a/_bulk', false];
         yield 'two dots' => ['POST', 'search.example.com', '/staging-a/../production/_bulk', false];
         yield 'two encoded dots' => ['POST', 'search.example.com', '/staging-a/%2E%2e/production/_bulk', false];
@@ -60,6 +61,7 @@ final class RequestRuleTest extends TestCase
         self::assertTrue($rule->blocks('GET', 'a.example.com', '//ping/1'));
         self::assertTrue($rule->blocks('GET', 'a.example.com', '/.//ping/1'));
         self::assertTrue($rule->blocks('GET', 'a.example.com', '/%70ing/1'));
+        self::assertTrue($rule->blocks('GET', 'a.example.com', '/Ping/1'));
         self::assertFalse($rule->blocks('GET', 'a.example.com', '/pong/1'));
     }
 
