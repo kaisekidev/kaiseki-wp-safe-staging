@@ -44,7 +44,16 @@ define('SAFE_STAGING_LOADER', true);
     $hosts = [];
     try {
         $file = defined('SAFE_STAGING_CONFIG') ? SAFE_STAGING_CONFIG : dirname(ABSPATH, 2) . '/config/safe-staging.php';
-        $settings = is_file($file) && file_get_contents($file, false, null, 0, 5) === '<?php' ? include $file : [];
+        $code = is_file($file) ? (string)file_get_contents($file) : '';
+        // With text before "<?php", these two statements stop PHP with an error that nobody can catch.
+        $stopsPhp = stripos($code, '<?php') !== 0
+            && preg_match('/\bdeclare\s*\(\s*strict_types|\bnamespace\s+[\w\\\\]+\s*[;{]/i', $code) === 1;
+        ob_start();
+        try {
+            $settings = $code === '' || $stopsPhp ? [] : include $file;
+        } finally {
+            ob_end_clean();
+        }
         $hosts = array_filter(array_map($clean, (array)($settings['production_hosts'] ?? [])));
     } catch (Throwable) {
         $reason .= ', and config/safe-staging.php has an error';

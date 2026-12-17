@@ -122,24 +122,33 @@ final class EnvironmentTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, bool}>
      */
-    public static function textBeforeTheCode(): iterable
+    public static function filesThatPrintText(): iterable
     {
-        yield 'a byte order mark' => ["\xEF\xBB\xBF"];
-        yield 'an empty line' => ["\n"];
+        $settings = "return ['production_hosts' => ['example.com']];";
+
+        // the file, are its settings valid
+        yield 'a byte order mark' => ["\xEF\xBB\xBF<?php " . $settings, true];
+        yield 'an empty line' => ["\n<?php " . $settings, true];
+        yield 'text after the end' => ["<?php \$a = 1; ?>\n\n\n<?php " . $settings, true];
+        yield 'a forgotten print_r' => ['<?php declare(strict_types=1); print_r(1); ' . $settings, true];
+        yield 'a byte order mark and an error' => ["\xEF\xBB\xBF<?php missing();", false];
+        yield 'a byte order mark and declare' => ["\xEF\xBB\xBF<?php\ndeclare(strict_types=1);\n" . $settings, false];
+        yield 'a byte order mark and namespace' => ["\xEF\xBB\xBF<?php namespace A\\B; " . $settings, false];
     }
 
-    #[DataProvider('textBeforeTheCode')]
-    public function testASettingsFileWithTextBeforeTheCodePrintsNothing(string $text): void
+    #[DataProvider('filesThatPrintText')]
+    public function testASettingsFilePrintsNothing(string $code, bool $isValid): void
     {
         $file = (string)tempnam(sys_get_temp_dir(), 'settings');
-        file_put_contents($file, $text . '<?php declare(strict_types=1); return [];');
+        file_put_contents($file, $code);
         $this->expectOutputString('');
         $environment = Environment::fromSettingsFile($file);
         unlink($file);
 
-        self::assertStringContainsString('must start with', (string)$environment->problem);
+        self::assertNotNull($environment->problem);
+        self::assertSame($isValid ? ['production_hosts' => ['example.com']] : null, $environment->settings);
     }
 
     public function testAMissingSettingsFileIsAProblemAndNoError(): void

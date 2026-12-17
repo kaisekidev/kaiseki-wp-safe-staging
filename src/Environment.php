@@ -21,6 +21,8 @@ use function is_array;
 use function is_file;
 use function is_string;
 use function mb_strtolower;
+use function ob_get_clean;
+use function ob_start;
 use function parse_url;
 use function preg_match;
 use function rtrim;
@@ -93,12 +95,22 @@ final class Environment
         try {
             if (!is_file($file)) {
                 $fileProblem = 'The settings file config/safe-staging.php is missing.';
-            } elseif (file_get_contents($file, false, null, 0, 5) !== '<?php') {
-                // Such text would go to the browser before the headers, and nobody could log in.
-                $fileProblem = 'The settings file config/safe-staging.php must start with "<?php". '
-                    . 'There is text or a hidden byte order mark before it.';
+            } elseif (self::stopsPhp($file)) {
+                $fileProblem = 'The settings file config/safe-staging.php is not read: it must start with "<?php". '
+                    . 'There is text, an empty line or a hidden byte order mark before it.';
             } else {
-                $settings = include $file;
+                // Text from the file would go to the browser before the headers, and nobody could log in.
+                ob_start();
+
+                try {
+                    $settings = include $file;
+                } finally {
+                    $text = ob_get_clean();
+                }
+                if ($text !== '') {
+                    $fileProblem = 'The settings file config/safe-staging.php prints text. Remove what is before "<?php" '
+                        . 'and after "?>", also empty lines and a hidden byte order mark.';
+                }
             }
         } catch (Throwable $error) {
             $fileProblem = 'The settings file config/safe-staging.php has an error: ' . $error->getMessage();
@@ -115,9 +127,24 @@ final class Environment
             $decision->name,
             $decision->host,
             $decision->isProtected,
-            $fileProblem ?? $decision->problem,
+            // Without settings, the file is the problem, not each missing setting.
+            $fileProblem === null || $settings === null
+                ? $fileProblem ?? $decision->problem
+                : trim($fileProblem . ' ' . $decision->problem),
             $settings
         );
+    }
+
+    /**
+     * Whether PHP would end with an error that nobody can catch: these two statements must be the
+     * first in a file, and text before "<?php" counts as a statement.
+     *
+     * @param string $file
+     */
+    private static function stopsPhp(string $file): bool
+    {
+        return strtolower((string)file_get_contents($file, false, null, 0, 5)) !== '<?php'
+            && preg_match('/\bdeclare\s*\(\s*strict_types|\bnamespace\s+[\w\\\\]+\s*[;{]/i', (string)file_get_contents($file)) === 1;
     }
 
     /**
