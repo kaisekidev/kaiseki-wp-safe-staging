@@ -15,6 +15,8 @@ main=$folder/restricted_site_access.php
 before=$(mktemp)
 had=no
 if [ -e "$main" ]; then
+  # The broken files of this script have no version. Never take one of them for the original.
+  grep -q 'Version:' "$main" || { echo "FAIL  $main is already broken, perhaps by a run that was killed. Install the plugin again."; rm "$before"; exit 1; }
   had=yes
   cat "$main" > "$before" && cmp -s "$main" "$before" || { echo "FAIL  no copy of $main"; exit 1; }
 fi

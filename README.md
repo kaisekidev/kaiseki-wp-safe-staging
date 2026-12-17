@@ -115,7 +115,7 @@ return [
 
 A rule needs `host`, `method` and `path`. `*.example.com` stands for all subdomains, the method `*` for all methods, and `*` in a path for any text. In a rule that allows, this text cannot contain a comma.
 
-**A mistake protects more, never less.** An unknown key or a wrong type is an error on the admin page and in `wp staging check`. With an unknown key, no environment is open to visitors. With a wrong rule in `block_requests`, all requests stop. `visitors_in` cannot name `production`, because a server without an environment has this name. Production uses nothing but `production_hosts`. A syntax error in the file does not stop it: then only the name of the environment decides, with a warning. Text before `<?php` or after `?>`, also an empty line or a hidden byte order mark, gives a warning, and the settings stay valid. One case is different: with such text before `<?php`, a file with `declare(strict_types=1)` or a namespace is not read, because PHP would stop, and only the name of the environment decides.
+**A mistake protects more, never less.** An unknown key or a wrong type is an error on the admin page and in `wp staging check`. With an unknown key, no environment is open to visitors. With a wrong rule in `block_requests`, all requests stop. `visitors_in` cannot name `production`, because a server without an environment has this name. Production uses nothing but `production_hosts`. Most errors in the file do not stop it, a syntax error for example: then only the name of the environment decides, with a warning. PHP cannot catch a few errors, such as a function that exists twice: they stop production too, so run `bin/check.php` before the new version goes live, it fails for them. Text before `<?php` or after `?>`, also an empty line or a hidden byte order mark, gives a warning, and the settings stay valid. One case is different: with such text before `<?php`, a file with `declare(strict_types=1)` or a namespace is not read, because PHP would stop, and only the name of the environment decides.
 
 PHP can keep an old settings file in its cache (OPcache). Reload PHP after a change, as after every deploy.
 
@@ -175,6 +175,7 @@ wp staging requests                # blocked requests
 ```
 
 - An opening ends by its time, not by a job.
+- To open or to close needs `GET_LOCK` in the database. Where it is not allowed, as on some database clusters, nothing can be opened, or closed before its time, and the command says so.
 - A fresh copy of the database closes everything, and a row that somebody changed by hand is worthless: each opening is signed for this site and this database.
 - On the admin page, only administrators whose address is in `openers` can open things. Others cannot give such an address to an account, and cannot change or delete an account that has one, whatever its role is. WP-CLI can. Other administrators can see the page, but not the text of a mail to an opener, such as a link to set a new password.
 - Every logged-in user can see the site, with any role.
