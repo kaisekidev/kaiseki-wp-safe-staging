@@ -103,6 +103,8 @@ A rule needs `host`, `method` and `path`. `*.example.com` stands for all subdoma
 
 **A mistake protects more, never less.** An unknown key or a wrong type is an error on the admin page and in `wp staging check`. With an unknown key, no environment is open to visitors. With a wrong rule in `block_requests`, all requests stop. Production does not read more than `production_hosts`, so a mistake there cannot hurt it.
 
+PHP can keep an old settings file in its cache (OPcache). Reload PHP after a change, as after every deploy.
+
 ## Which sites are protected
 
 The host decides. When `WP_HOME` is one of the `production_hosts`, the site is production. Every other host is protected. The name of the environment (`WP_ENV`, or `WP_ENVIRONMENT_TYPE`) must agree. When no name is set, WordPress takes `production`:
