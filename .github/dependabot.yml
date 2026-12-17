@@ -1,0 +1,37 @@
+# Dependabot config for kaiseki/* packages.
+#
+# Keeps dev tooling (phpstan, php-cs-fixer, phpunit, ...) and GitHub Actions up to
+# date. Dev dependencies AND all GitHub Actions are each grouped into a single
+# weekly PR to cut noise (a fresh config otherwise opens one PR per action per
+# repo). Production (runtime) composer deps get individual PRs because they affect
+# downstream consumers and warrant review. Production majors that don't build
+# green yet are a deliberate per-package choice: add an `ignore:` entry under
+# the composer ecosystem when needed.
+
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    labels:
+      - area:tooling
+    groups:
+      dev-dependencies:
+        dependency-type: development
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    labels:
+      - area:ci
+    groups:
+      github-actions:
+        patterns:
+          - "*"

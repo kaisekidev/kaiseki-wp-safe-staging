@@ -1,0 +1,35 @@
+# Thin caller for the shared "Update Changelog" reusable workflow in
+# kaisekidev/.github (.github/workflows/update-changelog.yml@v1).
+#
+# When a non-prerelease GitHub Release is published (the `released` event), the
+# reusable workflow updates CHANGELOG.md from the release notes and opens an
+# auto-merging PR. All the action pins live in that reusable workflow, so there
+# is nothing here for Dependabot to bump.
+#
+# The two secrets are forwarded EXPLICITLY (not `secrets: inherit`), so only the
+# org APP_ID / APP_PRIVATE_KEY reach the reusable workflow — it mints a
+# short-lived kaiseki-doc-bot GitHub App token from them (the org blocks the
+# default GITHUB_TOKEN from opening PRs, so an App token is required to open the
+# changelog PR and trigger its checks). The caller's own token stays read-only.
+#
+# One-time prerequisites (set once, org-wide):
+#   1. The kaiseki-doc-bot App (contents + pull-requests: write) can access the repo.
+#   2. The APP_ID / APP_PRIVATE_KEY org secrets are readable by the repo.
+#   3. "Allow auto-merge" is enabled (gh repo edit <repo> --enable-auto-merge) so
+#      the PR merges hands-off; if off, it just waits for a one-click manual merge.
+
+name: Update Changelog
+
+on:
+  release:
+    types: [released]
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    uses: kaisekidev/.github/.github/workflows/update-changelog.yml@v1
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
