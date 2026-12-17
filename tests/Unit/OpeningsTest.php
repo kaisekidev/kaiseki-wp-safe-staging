@@ -14,6 +14,7 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use function array_keys;
 use function json_encode;
 use function str_repeat;
 use function str_replace;
@@ -126,6 +127,30 @@ final class OpeningsTest extends TestCase
         self::assertFalse($this->openings()->close('mail'));
         self::assertFalse($this->openings()->close('all'));
         self::assertFalse($this->openings()->open('visitors', 60, 'somebody'));
+    }
+
+    public function testSaysWhenAnotherPersonHasTheLock(): void
+    {
+        $this->openings()->open('mail', 60, 'somebody');
+        $this->database->isLocked = true;
+
+        self::assertFalse($this->openings()->close('mail'));
+        self::assertFalse($this->openings()->close('visitors'));
+        self::assertFalse($this->openings()->open('visitors', 60, 'somebody'));
+        $this->database->isLocked = false;
+        self::assertSame(['mail'], array_keys($this->openings()->all()));
+    }
+
+    public function testWhatClosesWhileOldJobsMoveStaysClosed(): void
+    {
+        $this->openings()->open('mail', 60, 'somebody');
+        Actions\expectDone('safe_staging_before_cron_opens')->once()->whenHappen(function (): void {
+            self::assertFalse($this->openings()->isOpen('cron'));
+            self::assertTrue($this->openings()->close('mail'));
+        });
+
+        self::assertTrue($this->openings()->open('cron', 60, 'somebody'));
+        self::assertSame(['cron'], array_keys($this->openings()->all()));
     }
 
     public function testMovesOldJobsOnlyWhenCronWasClosed(): void

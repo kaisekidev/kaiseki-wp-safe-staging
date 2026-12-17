@@ -20,6 +20,7 @@ final class FakeDatabase
     public ?string $row = null;
     public string $tableCreated = '1000';
     public bool $isReadOnly = false;
+    public bool $isLocked = false;
 
     public function connection(): wpdb
     {
@@ -30,9 +31,12 @@ final class FakeDatabase
         $connection->allows('prepare')->andReturnUsing(
             static fn(string $query, string ...$values): string => (string)json_encode([$query, $values])
         );
-        $connection->allows('get_var')->andReturnUsing(
-            fn(string $query): ?string => str_contains($query, 'CREATE_TIME') ? $this->tableCreated : $this->row
-        );
+        $connection->allows('get_var')->andReturnUsing(fn(string $query): ?string => match (true) {
+            str_contains($query, 'GET_LOCK') => $this->isLocked ? '0' : '1',
+            str_contains($query, 'RELEASE_LOCK') => '1',
+            str_contains($query, 'CREATE_TIME') => $this->tableCreated,
+            default => $this->row,
+        });
         $connection->allows('query')->andReturnUsing(function (string $query): bool {
             if ($this->isReadOnly) {
                 return false;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Kaiseki\Test\WordPress\SafeStaging\Unit;
 
 use Brain\Monkey;
+use Brain\Monkey\Actions;
 use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use Closure;
@@ -15,10 +16,14 @@ use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
 use Override;
 use PHPUnit\Framework\TestCase;
 
+use function array_diff;
+use function array_key_first;
 use function define;
 use function defined;
 use function json_encode;
+use function reset;
 use function str_repeat;
+use function time;
 
 final class CronGuardTest extends TestCase
 {
@@ -84,6 +89,40 @@ final class CronGuardTest extends TestCase
 
         $_GET['doing_wp_cron'] = '1.6';
         self::assertSame([], $this->filters['pre_get_ready_cron_jobs'](null));
+    }
+
+    public function testMovesTheJobsOfTheDatabaseAndNotOfAnOldObjectCache(): void
+    {
+        $deleted = [];
+        Functions\when('wp_cache_delete')->alias(static function (string $key) use (&$deleted): bool {
+            $deleted[] = $key;
+
+            return true;
+        });
+        // WordPress keeps the list in "alloptions" or, with autoload off, in its own entry.
+        Functions\when('_get_cron_array')->alias(static function () use (&$deleted): array {
+            return array_diff(['alloptions', 'cron'], $deleted) === [] ? self::JOBS : [];
+        });
+        Functions\when('wp_get_schedules')->justReturn([]);
+        $written = [];
+        Functions\when('_set_cron_array')->alias(static function (array $jobs) use (&$written): bool {
+            $written = $jobs;
+
+            return true;
+        });
+        $settle = null;
+        Actions\expectAdded('safe_staging_before_cron_opens')->once()->whenHappen(
+            static function (Closure $callback) use (&$settle): void {
+                $settle = $callback;
+            }
+        );
+        $this->start();
+        self::assertInstanceOf(Closure::class, $settle);
+        $settle();
+
+        self::assertCount(1, $written);
+        self::assertGreaterThan(time() + 300000000, array_key_first($written));
+        self::assertCount(2, (array)reset($written));
     }
 
     private function start(): Openings

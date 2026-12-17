@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Kaiseki\WordPress\SafeStaging;
 
+use Closure;
 use wpdb;
 
+use function array_diff_key;
 use function array_filter;
 use function array_keys;
 use function array_map;
@@ -19,6 +21,7 @@ use function is_array;
 use function is_int;
 use function is_string;
 use function json_decode;
+use function md5;
 use function min;
 use function str_starts_with;
 use function strlen;
@@ -139,23 +142,25 @@ final class Openings
             return false;
         }
         $this->openings = null;
-        $openings = $this->all();
-        if (str_starts_with($kind, self::SERVICE)) {
-            $openings = $this->withoutServices($openings);
-        }
-        $openings[$kind] = [
-            'kind' => $kind,
-            'start' => time(),
-            'until' => time() + min($seconds, $this->config->maxSeconds),
-            'by' => $by,
-        ];
-        // While cron is open, waiting jobs are new ones: they run as usual.
+        // Before anything counts as open, and before the list is read: this can take a while. While
+        // cron is open, waiting jobs are new ones: they run as usual.
         if ($kind === self::CRON && !$this->isOpen(self::CRON)) {
             do_action('safe_staging_before_cron_opens');
         }
-        $this->save($openings);
 
-        return $this->isOpen($kind);
+        return $this->change(function (array $openings) use ($kind, $seconds, $by): array {
+            if (str_starts_with($kind, self::SERVICE)) {
+                $openings = $this->withoutServices($openings);
+            }
+            $openings[$kind] = [
+                'kind' => $kind,
+                'start' => time(),
+                'until' => time() + min($seconds, $this->config->maxSeconds),
+                'by' => $by,
+            ];
+
+            return $openings;
+        }, fn(): bool => $this->isOpen($kind));
     }
 
     /**
@@ -165,12 +170,36 @@ final class Openings
      */
     public function close(string $kind): bool
     {
-        $this->openings = null;
-        $openings = $this->all();
-        unset($openings[$kind]);
-        $this->save($kind === 'all' ? [] : $openings);
+        return $this->change(
+            static fn(array $openings): array => $kind === 'all' ? [] : array_diff_key($openings, [$kind => true]),
+            fn(): bool => $kind === 'all' ? $this->all() === [] : !$this->isOpen($kind)
+        );
+    }
 
-        return $kind === 'all' ? $this->all() === [] : !$this->isOpen($kind);
+    /**
+     * Reads the list, changes it, writes it, and reads it again. Two people can do this at the same
+     * time: without the lock, the second one would write back what the first one closed.
+     *
+     * @param Closure(array<string, Opening>): array<string, Opening> $change
+     * @param Closure(): bool                                         $isDone
+     */
+    private function change(Closure $change, Closure $isDone): bool
+    {
+        // The lock is for the whole database server.
+        $lock = 'safe_staging_' . md5($this->home . '|' . $this->database->options);
+        $hasLock = $this->database->get_var((string)$this->database->prepare('SELECT GET_LOCK(%s, 10)', $lock));
+        if ($hasLock !== '1') {
+            return false;
+        }
+
+        try {
+            $this->openings = null;
+            $this->save($change($this->all()));
+
+            return $isDone();
+        } finally {
+            $this->database->get_var((string)$this->database->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+        }
     }
 
     /**
