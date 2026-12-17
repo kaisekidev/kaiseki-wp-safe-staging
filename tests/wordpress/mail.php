@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 require __DIR__ . '/lib.php';
 
+// The sender "wordpress@localhost" is no valid address, and WordPress would stop with an error.
+add_filter('wp_mail_from', static fn(): string => 'site@team.example');
+
 use PHPMailer\PHPMailer\PHPMailer;
 
 const INSIDE = 'inside@team.example';

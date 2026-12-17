@@ -31,8 +31,8 @@ export WP_HOME=https://other.example.invalid
 unset WP_HOME
 
 sleep 2
-mysqldump db "$options" > "$dump" 2>/dev/null
-mysql db < "$dump"
+wp db export "$dump" --tables="$options" >/dev/null
+wp db import "$dump" >/dev/null
 ok "the import of a copy into the same site closes everything" "" "$(open)"
 ok "… although the row is the same" "$good" "$(row)"
 
