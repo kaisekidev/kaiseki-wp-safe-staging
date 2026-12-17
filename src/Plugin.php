@@ -8,9 +8,9 @@ use wpdb;
 
 use function __;
 use function add_action;
-use function basename;
 use function define;
 use function defined;
+use function determine_locale;
 use function dirname;
 use function get_option;
 use function header;
@@ -18,8 +18,9 @@ use function headers_sent;
 use function in_array;
 use function is_admin;
 use function is_string;
-use function load_muplugin_textdomain;
+use function load_textdomain;
 use function sprintf;
+use function str_starts_with;
 use function strpos;
 use function substr;
 
@@ -61,7 +62,10 @@ final class Plugin
         $cron->register();
         (new PaymentGuard($config->gateways))->register();
         add_action('init', static function (): void {
-            load_muplugin_textdomain('wp-safe-staging', basename(dirname(__DIR__)) . '/languages');
+            // One German file for all: de_AT, de_CH and the formal variants.
+            if (str_starts_with(determine_locale(), 'de')) {
+                load_textdomain('wp-safe-staging', dirname(__DIR__) . '/languages/wp-safe-staging-de_DE.mo');
+            }
         }, PHP_INT_MIN);
         if ($blocksVisitors) {
             (new VisitorGuard($openings))->register();

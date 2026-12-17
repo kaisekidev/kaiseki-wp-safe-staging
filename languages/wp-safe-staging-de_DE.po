@@ -1,0 +1,158 @@
+msgid ""
+msgstr "Project-Id-Version: kaiseki/wp-safe-staging\nLanguage: de_DE\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\nX-Domain: wp-safe-staging\n"
+
+msgid "Safe Staging"
+msgstr "Safe Staging"
+
+msgid "Makes a staging site do nothing outward and closes it to visitors. On production it does nothing."
+msgstr "Sorgt dafür, dass eine Staging-Website nichts nach außen tut und für Besucher geschlossen ist. Auf der echten Website macht es nichts."
+
+msgid "Open: %s"
+msgstr "Offen: %s"
+
+msgid "Protected site"
+msgstr "Geschützte Website"
+
+msgid "%1$s: open until %2$s, opened by %3$s"
+msgstr "%1$s: offen bis %2$s, geöffnet von %3$s"
+
+msgid "You may not open or close anything on this site."
+msgstr "Sie dürfen auf dieser Website nichts öffnen oder schließen."
+
+msgid "Protection of this site:"
+msgstr "Schutz dieser Website:"
+
+msgid "This is a copy of the website. It sends no mail and no data, runs no jobs by itself and takes no real payments. You can open single things for a limited time. They close by themselves."
+msgstr "Das ist eine Kopie der Website. Sie verschickt keine E-Mails und keine Daten, startet von selbst keine Aufgaben und nimmt keine echten Zahlungen an. Sie können einzelne Dinge für begrenzte Zeit öffnen. Sie schließen sich von selbst."
+
+msgid "Nobody can open anything here: the project has no setting \"openers\" in config/safe-staging.php. The command \"wp staging allow\" works."
+msgstr "Niemand kann hier etwas öffnen: In config/safe-staging.php des Projekts fehlt die Einstellung „openers“. Der Befehl „wp staging allow“ funktioniert."
+
+msgid "You can see everything here, but only administrators with an address that the project allows can open something."
+msgstr "Sie sehen hier alles, aber öffnen können nur Administratoren mit einer E-Mail-Adresse, die das Projekt erlaubt."
+
+msgid "Not blocked in this environment"
+msgstr "In dieser Umgebung nicht gesperrt"
+
+msgid "Closed"
+msgstr "Geschlossen"
+
+msgid "Open until %1$s, opened by %2$s"
+msgstr "Offen bis %1$s, geöffnet von %2$s"
+
+msgid "What is open"
+msgstr "Was offen ist"
+
+msgid "What"
+msgstr "Was"
+
+msgid "State"
+msgstr "Zustand"
+
+msgid "Open mail goes only to the addresses that the project allows. Only one service is open at a time. Live payments are never possible."
+msgstr "Offene E-Mails gehen nur an die Adressen, die das Projekt erlaubt. Es ist immer nur ein Dienst offen. Echte Zahlungen sind nie möglich."
+
+msgid "Close now"
+msgstr "Jetzt schließen"
+
+msgid "For how long"
+msgstr "Für wie lange"
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "%s h"
+msgstr "%s Std."
+
+msgid "(no subject)"
+msgstr "(kein Betreff)"
+
+msgid "Mail"
+msgstr "E-Mails"
+
+msgid "Time"
+msgstr "Zeit"
+
+msgid "Subject"
+msgstr "Betreff"
+
+msgid "To"
+msgstr "An"
+
+msgid "Really sent to"
+msgstr "Wirklich gesendet an"
+
+msgid "This list keeps entries for %d days."
+msgstr "Diese Liste behält Einträge %d Tage lang."
+
+msgid "Back to the list"
+msgstr "Zurück zur Liste"
+
+msgid "Headers"
+msgstr "Kopfzeilen"
+
+msgid "Attachments"
+msgstr "Anhänge"
+
+msgid "You may not read the text of this mail."
+msgstr "Sie dürfen den Text dieser E-Mail nicht lesen."
+
+msgid "Text of the mail"
+msgstr "Text der E-Mail"
+
+msgid "Blocked requests to other servers"
+msgstr "Gesperrte Anfragen an andere Server"
+
+msgid "Last time"
+msgstr "Zuletzt"
+
+msgid "Count"
+msgstr "Anzahl"
+
+msgid "Method"
+msgstr "Methode"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "From"
+msgstr "Von"
+
+msgid "On hold: runs only by hand"
+msgstr "Angehalten: läuft nur von Hand"
+
+msgid "Waits until cron opens"
+msgstr "Wartet, bis Cron offen ist"
+
+msgid "Waiting jobs"
+msgstr "Wartende Aufgaben"
+
+msgid "Job"
+msgstr "Aufgabe"
+
+msgid "When you open cron, repeated jobs move to their next time and single jobs go on hold. You can run one job by hand at any time, for example with WP Crontrol."
+msgstr "Wenn Sie Cron öffnen, rücken wiederholte Aufgaben auf ihren nächsten Termin, und einmalige Aufgaben werden angehalten. Eine einzelne Aufgabe können Sie jederzeit von Hand starten, zum Beispiel mit WP Crontrol."
+
+msgid "Nothing."
+msgstr "Nichts."
+
+msgid "On this protected site, only a person who may open things can use an address of this domain."
+msgstr "Auf dieser geschützten Website kann nur eine Person, die Dinge öffnen darf, eine Adresse dieser Domain verwenden."
+
+msgid "Visitors"
+msgstr "Besucher"
+
+msgid "Cron jobs and queues"
+msgstr "Cron-Aufgaben und Warteschlangen"
+
+msgid "Service \"%s\""
+msgstr "Dienst „%s“"
+
+msgid "This is a protected copy of the website. Please log in to see it."
+msgstr "Das ist eine geschützte Kopie der Website. Bitte melden Sie sich an, um sie zu sehen."
+
+msgid "Log in"
+msgstr "Anmelden"
+
+msgid "Always active on a protected site"
+msgstr "Auf einer geschützten Website immer aktiv"
