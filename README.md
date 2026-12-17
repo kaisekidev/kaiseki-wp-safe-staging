@@ -115,7 +115,7 @@ return [
 
 A rule needs `host`, `method` and `path`. `*.example.com` stands for all subdomains, the method `*` for all methods, and `*` in a path for any text. In a rule that allows, this text cannot contain a comma.
 
-**A mistake protects more, never less.** An unknown key or a wrong type is an error on the admin page and in `wp staging check`. With an unknown key, no environment is open to visitors. With a wrong rule in `block_requests`, all requests stop. `visitors_in` cannot name `production`, because a server without an environment has this name. Production uses nothing but `production_hosts`. A syntax error or text before `<?php` in the file does not stop it: then only the name of the environment decides, with a warning.
+**A mistake protects more, never less.** An unknown key or a wrong type is an error on the admin page and in `wp staging check`. With an unknown key, no environment is open to visitors. With a wrong rule in `block_requests`, all requests stop. `visitors_in` cannot name `production`, because a server without an environment has this name. Production uses nothing but `production_hosts`. A syntax error in the file does not stop it: then only the name of the environment decides, with a warning. Text before `<?php` or after `?>`, also an empty line or a hidden byte order mark, gives a warning, and the settings stay valid. One case is different: with such text before `<?php`, a file with `declare(strict_types=1)` or a namespace is not read, because PHP would stop, and only the name of the environment decides.
 
 PHP can keep an old settings file in its cache (OPcache). Reload PHP after a change, as after every deploy.
 
@@ -132,7 +132,7 @@ The host decides. When `WP_HOME` is one of the `production_hosts`, the site is p
 | no `WP_HOME`, or no `production_hosts` | `staging`, `development`, `local`, `test` | protected, with a warning |
 | no `WP_HOME`, or no `production_hosts` | anything else | not protected, with a warning |
 
-A name with letters such as "ü" matches in both spellings, `müller.example` and `xn--mller-kva.example`. When a server cannot compare a name, only the name of the environment decides, and the warning says which spelling to write.
+A name with letters such as "ü" matches in both spellings, `müller.example` and `xn--mller-kva.example`. When a server cannot compare a name, only the name of the environment decides, and the warning says which spelling to write. On a server without the PHP extension `intl`, write the `xn--` spelling: the loader needs it when the package is broken.
 
 A warning is a red notice for administrators, and `wp staging check` fails.
 
@@ -222,12 +222,13 @@ The answer is always `false` on production. The kinds are `visitors`, `mail`, `c
 - A plugin that changes the method of a request at the last moment, in the hook `http_api_curl`.
 - What the browser sends: analytics, tag managers, chats, embedded forms, payment fields. Use test keys there, or leave the script out on staging.
 - A plugin that answers a visitor before WordPress reaches its `init` step, or on the login page: the login page must work for everybody.
+- A plugin that answers on `wp-cron.php` and reads the address of the request itself (`$_SERVER['REQUEST_URI']`, `filter_input()`). The usual `$_GET` and `$_POST` are empty there.
 - What others send to staging: webhooks get an error 403 while visitors are blocked.
 - Files that the web server sends without PHP, such as uploads. Protect them in the server.
 - Application passwords: a client outside gets an error 401 while visitors are blocked.
 - A multisite network: not tested.
 
-[Restricted Site Access](https://wordpress.org/plugins/restricted-site-access/) is a second line for visitors: when it is installed, it is always active on a protected site, and its "Deactivate" link is gone. It is not necessary. When it has an error, it does not run, the site stays closed without it, and the check reports it.
+[Restricted Site Access](https://wordpress.org/plugins/restricted-site-access/) is a second line for visitors: when it is installed, it is always active on a protected site, and its "Deactivate" link is gone. It is not necessary. When it has an error while it loads, it does not run, the site stays closed without it, and the check reports it. PHP cannot catch every error, for example a function that exists twice, and an error in a later step of the plugin is not caught either: then the site stays closed, but the login can fail too. `wp --skip-plugins` still works, so you can repair or delete the plugin.
 
 ## On production
 
