@@ -7,15 +7,22 @@ namespace Kaiseki\WordPress\SafeStaging;
 use Throwable;
 
 use function array_diff;
+use function array_filter;
 use function array_map;
 use function defined;
 use function dirname;
+use function file_get_contents;
+use function function_exists;
 use function getenv;
+use function idn_to_ascii;
+use function implode;
 use function in_array;
 use function is_array;
 use function is_file;
 use function is_string;
+use function mb_strtolower;
 use function parse_url;
+use function preg_match;
 use function rtrim;
 use function sprintf;
 use function str_contains;
@@ -24,6 +31,7 @@ use function strtolower;
 use function substr;
 use function trim;
 
+use const IDNA_NONTRANSITIONAL_TO_ASCII;
 use const PHP_URL_HOST;
 
 /**
@@ -83,10 +91,14 @@ final class Environment
         $fileProblem = null;
 
         try {
-            if (is_file($file)) {
-                $settings = include $file;
-            } else {
+            if (!is_file($file)) {
                 $fileProblem = 'The settings file config/safe-staging.php is missing.';
+            } elseif (file_get_contents($file, false, null, 0, 5) !== '<?php') {
+                // Such text would go to the browser before the headers, and nobody could log in.
+                $fileProblem = 'The settings file config/safe-staging.php must start with "<?php". '
+                    . 'There is text or a hidden byte order mark before it.';
+            } else {
+                $settings = include $file;
             }
         } catch (Throwable $error) {
             $fileProblem = 'The settings file config/safe-staging.php has an error: ' . $error->getMessage();
@@ -122,11 +134,24 @@ final class Environment
         ), ['']);
         $saysProduction = $name === 'production';
 
-        if ($host === '' || $hosts === []) {
+        $isProductionHost = in_array($host, $hosts, true);
+        $unclear = implode(', ', array_filter(
+            [$host, ...$hosts],
+            static fn(string $entry): bool => preg_match('/[^\x00-\x7f]/', $entry) === 1
+        ));
+
+        if ($host === '' || $hosts === [] || ($unclear !== '' && !$isProductionHost)) {
             $isProtected = in_array($name, self::STAGES, true);
-            $problem = $host === ''
-                ? 'WP_HOME is not set, so only the name of the environment decides.'
-                : 'The setting "production_hosts" is missing, so only the name of the environment decides.';
+            $problem = match (true) {
+                $host === '' => 'WP_HOME is not set or has no host name, so only the name of the environment decides. '
+                    . 'Write WP_HOME as a fixed text, not with a value from the request.',
+                $hosts === [] => 'The setting "production_hosts" is missing, so only the name of the environment decides.',
+                default => sprintf(
+                    'This server cannot compare the host name "%s", so only the name of the environment decides. '
+                    . 'Write it in the spelling that starts with "xn--".',
+                    $unclear
+                ),
+            };
             if (!$isProtected && !$saysProduction) {
                 $problem .= sprintf(' The environment "%s" is unknown: this site is NOT protected.', $name);
             }
@@ -134,7 +159,6 @@ final class Environment
             return new self($name, $host, $isProtected, $problem);
         }
 
-        $isProductionHost = in_array($host, $hosts, true);
         $problem = null;
         if ($isProductionHost && !$saysProduction) {
             $problem = sprintf(
@@ -154,7 +178,8 @@ final class Environment
     }
 
     /**
-     * The host of an address or a plain host name, without "www." and without the port.
+     * The host of an address or a plain host name, without "www." and without the port. A name with
+     * letters such as "ü" gets its "xn--" spelling. When this is not possible, it stays as it is.
      *
      * @param string $address
      */
@@ -167,7 +192,22 @@ final class Environment
         $host = parse_url(str_contains($address, '://') ? $address : 'https://' . $address, PHP_URL_HOST);
         $host = is_string($host) ? rtrim(strtolower($host), '.') : '';
 
-        return str_starts_with($host, 'www.') ? substr($host, 4) : $host;
+        $host = str_starts_with($host, 'www.') ? substr($host, 4) : $host;
+        if (preg_match('/[^\x00-\x7f]/', $host) !== 1) {
+            return $host;
+        }
+        if (function_exists('idn_to_ascii')) {
+            $ascii = idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII);
+
+            return is_string($ascii) ? $ascii : $host;
+        }
+        // Without intl, nobody can join a letter and a separate accent to one letter.
+        if (!function_exists('mb_strtolower') || preg_match('/\p{M}/u', $host) !== 0) {
+            return $host;
+        }
+        require_once __DIR__ . '/Punycode.php';
+
+        return Punycode::encode(mb_strtolower($host, 'UTF-8'));
     }
 
     private static function environmentName(): string

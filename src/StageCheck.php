@@ -35,10 +35,11 @@ final class StageCheck
 
             return $problems;
         }
-        if ($environment->name === 'production') {
+        if ($environment->name !== $stage) {
             $problems[] = sprintf(
-                'This should be "%s", but the environment is not set or says "production". Set WP_ENV.',
-                $stage
+                'This should be "%s", but the environment is %s. Set WP_ENV.',
+                $stage,
+                $environment->name === 'production' ? 'not set or "production"' : '"' . $environment->name . '"'
             );
         }
         if (!$environment->isProtected) {

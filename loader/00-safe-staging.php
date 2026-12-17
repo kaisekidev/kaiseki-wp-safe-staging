@@ -36,21 +36,25 @@ define('SAFE_STAGING_LOADER', true);
         $address = is_string($address) ? trim($address) : '';
         $host = parse_url(str_contains($address, '://') ? $address : 'https://' . $address, PHP_URL_HOST);
 
-        return (string)preg_replace('/^www\./', '', rtrim(strtolower((string)$host), '.'));
+        $host = (string)preg_replace('/^www\./', '', rtrim(strtolower((string)$host), '.'));
+        $isPlain = preg_match('/[^\x00-\x7f]/', $host) !== 1 || !function_exists('idn_to_ascii');
+
+        return $isPlain ? $host : (idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII) ?: $host);
     };
     $hosts = [];
     try {
         $file = defined('SAFE_STAGING_CONFIG') ? SAFE_STAGING_CONFIG : dirname(ABSPATH, 2) . '/config/safe-staging.php';
-        $settings = is_file($file) ? include $file : [];
+        $settings = is_file($file) && file_get_contents($file, false, null, 0, 5) === '<?php' ? include $file : [];
         $hosts = array_filter(array_map($clean, (array)($settings['production_hosts'] ?? [])));
     } catch (Throwable) {
         $reason .= ', and config/safe-staging.php has an error';
     }
     $host = defined('WP_HOME') ? $clean(WP_HOME) : '';
     $name = defined('WP_ENV') && WP_ENV !== '' ? WP_ENV : wp_get_environment_type();
-    $isProduction = $host !== '' && $hosts !== []
-        ? in_array($host, $hosts, true)
-        : !in_array($name, ['staging', 'development', 'local', 'test'], true);
+    // A name such as "müller.example" that this server cannot compare does not decide.
+    $isClear = $host !== '' && $hosts !== [] && preg_grep('/[^\x00-\x7f]/', [$host, ...$hosts]) === [];
+    $isProduction = in_array($host, $hosts, true)
+        || (!$isClear && !in_array($name, ['staging', 'development', 'local', 'test'], true));
 
     error_log('Safe Staging does not work: ' . $reason);
     if ($isProduction) {

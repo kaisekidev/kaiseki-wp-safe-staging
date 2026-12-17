@@ -18,7 +18,10 @@ final class StageCheckTest extends TestCase
     {
         // the stage of the deploy, the environment of the server, the host, is it right
         yield 'staging' => ['staging', 'staging', 'staging.example.com', true];
-        yield 'another name for staging' => ['test', 'staging', 'staging.example.com', true];
+        yield 'another stage' => ['test', 'staging', 'staging.example.com', false];
+        yield 'staging that lets visitors in' => ['staging', 'development', 'staging.example.com', false];
+        yield 'staging with the name local' => ['staging', 'local', 'staging.example.com', false];
+        yield 'staging with a typo' => ['staging', 'stagin', 'staging.example.com', false];
         yield 'staging without a name' => ['staging', 'production', 'staging.example.com', false];
         yield 'staging on the production host' => ['staging', 'staging', 'example.com', false];
         yield 'production' => ['production', 'production', 'example.com', true];

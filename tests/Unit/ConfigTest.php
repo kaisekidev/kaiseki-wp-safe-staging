@@ -75,6 +75,7 @@ final class ConfigTest extends TestCase
         yield 'openers is a domain without @' => [self::HOSTS + ['openers' => ['example.com']]];
         yield 'openers is everybody' => [self::HOSTS + ['openers' => ['@']]];
         yield 'services is a list' => [self::HOSTS + ['services' => [[self::RULE]]]];
+        yield 'visitors on production' => [self::HOSTS + ['visitors_in' => ['production']]];
         yield 'more than a day' => [self::HOSTS + ['max_hours' => 25]];
         yield 'a time as a text' => [self::HOSTS + ['max_hours' => '4']];
         yield 'no time' => [self::HOSTS + ['default_hours' => 0]];

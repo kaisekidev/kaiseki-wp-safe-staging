@@ -93,7 +93,14 @@
         "wpdb",
         "WP_CACHE",
         "load_textdomain",
-        "determine_locale"
+        "determine_locale",
+        "IDNA_NONTRANSITIONAL_TO_ASCII",
+        "idn_to_ascii",
+        "mb_ord",
+        "mb_strtolower",
+        "mb_str_split",
+        "wp_cache_delete",
+        "wp_register_plugin_realpath"
     ],
     "php-core-extensions": [
         "Core",

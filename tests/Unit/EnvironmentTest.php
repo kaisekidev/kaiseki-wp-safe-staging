@@ -5,13 +5,21 @@ declare(strict_types=1);
 namespace Kaiseki\Test\WordPress\SafeStaging\Unit;
 
 use Kaiseki\WordPress\SafeStaging\Environment;
+use Kaiseki\WordPress\SafeStaging\Punycode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+use function dirname;
+use function escapeshellarg;
 use function file_put_contents;
+use function shell_exec;
+use function sprintf;
 use function sys_get_temp_dir;
 use function tempnam;
 use function unlink;
+use function var_export;
+
+use const PHP_BINARY;
 
 final class EnvironmentTest extends TestCase
 {
@@ -47,6 +55,17 @@ final class EnvironmentTest extends TestCase
         yield 'production without WP_HOME stays off' => ['production', '', self::HOSTS, false, true];
         yield 'staging without WP_HOME is protected' => ['staging', '', self::HOSTS, true, true];
         yield 'WP_HOME that is no address' => ['production', 'https://', self::HOSTS, false, true];
+
+        $umlaut = ['müller.example'];
+        $ascii = ['xn--mller-kva.example'];
+        yield 'an umlaut in the list' => ['production', 'https://xn--mller-kva.example', $umlaut, false, false];
+        yield 'an umlaut in WP_HOME' => ['production', 'https://www.müller.example', $ascii, false, false];
+        yield 'a large umlaut' => ['production', 'https://müller.example', ['MÜLLER.example'], false, false];
+        yield 'another umlaut' => ['staging', 'https://möller.example', $umlaut, true, false];
+        yield 'staging of an umlaut' => ['production', 'https://staging.müller.example', $ascii, true, true];
+        $broken = ["m\xfcller.example"];
+        yield 'a broken umlaut, production' => ['production', 'https://xn--mller-kva.example', $broken, false, true];
+        yield 'a broken umlaut, staging' => ['staging', 'https://staging.example', $broken, true, true];
     }
 
     /**
@@ -70,6 +89,57 @@ final class EnvironmentTest extends TestCase
         self::assertSame('example.com', Environment::host('HTTPS://WWW.Example.com.:8443/path'));
         self::assertSame('example.com', Environment::host(' example.com '));
         self::assertSame('', Environment::host(''));
+    }
+
+    /**
+     * @return iterable<array{string, string}>
+     */
+    public static function names(): iterable
+    {
+        yield ['münchen.example', 'xn--mnchen-3ya.example'];
+        yield ['bücher.straße.example', 'xn--bcher-kva.xn--strae-oqa.example'];
+        yield ['äöü.example', 'xn--4ca0bs.example'];
+        yield ['пример.example', 'xn--e1afmkfd.example'];
+        yield ['例え.example', 'xn--r8jz45g.example'];
+    }
+
+    #[DataProvider('names')]
+    public function testWritesANameInOneSpelling(string $name, string $ascii): void
+    {
+        self::assertSame($ascii, Environment::host($name));
+        self::assertSame($ascii, Punycode::encode($name));
+    }
+
+    public function testComparesUmlautsWithoutIntl(): void
+    {
+        $code = sprintf(
+            'require %s; echo Kaiseki\WordPress\SafeStaging\Environment::host("https://www.MÜLLER.example");',
+            var_export(dirname(__DIR__, 2) . '/src/Environment.php', true)
+        );
+        $command = escapeshellarg(PHP_BINARY) . ' -d disable_functions=idn_to_ascii -r ' . escapeshellarg($code);
+
+        self::assertSame('xn--mller-kva.example', shell_exec($command));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function textBeforeTheCode(): iterable
+    {
+        yield 'a byte order mark' => ["\xEF\xBB\xBF"];
+        yield 'an empty line' => ["\n"];
+    }
+
+    #[DataProvider('textBeforeTheCode')]
+    public function testASettingsFileWithTextBeforeTheCodePrintsNothing(string $text): void
+    {
+        $file = (string)tempnam(sys_get_temp_dir(), 'settings');
+        file_put_contents($file, $text . '<?php declare(strict_types=1); return [];');
+        $this->expectOutputString('');
+        $environment = Environment::fromSettingsFile($file);
+        unlink($file);
+
+        self::assertStringContainsString('must start with', (string)$environment->problem);
     }
 
     public function testAMissingSettingsFileIsAProblemAndNoError(): void

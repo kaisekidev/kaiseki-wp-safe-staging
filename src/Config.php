@@ -8,7 +8,9 @@ use function array_diff;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_values;
 use function count;
+use function in_array;
 use function is_array;
 use function is_float;
 use function is_int;
@@ -80,7 +82,12 @@ final class Config
         if ($hosts === []) {
             $this->errors[] = 'The setting "production_hosts" must list the host names of the production site.';
         }
-        $this->visitorsIn = $this->strings($settings, 'visitors_in', ['local', 'development']);
+        $visitorsIn = $this->strings($settings, 'visitors_in', ['local', 'development']);
+        if (in_array('production', $visitorsIn, true)) {
+            // A staging site without an environment has this name.
+            $this->errors[] = 'The setting "visitors_in" must not name "production". The production site is never blocked.';
+        }
+        $this->visitorsIn = array_values(array_diff($visitorsIn, ['production']));
         $this->openers = $this->addresses($settings, 'openers');
         $this->mailTo = $this->addresses($settings, 'mail_to');
         $this->mailRequests = $this->rules($settings['mail_requests'] ?? [], 'mail_requests');
