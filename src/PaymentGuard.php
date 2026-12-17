@@ -33,6 +33,7 @@ final class PaymentGuard
         'publishable_key' => '',
         'secret_key' => '',
         'webhook_secret' => '',
+        'refresh_token' => '',
     ];
     private const OFFLINE = ['bacs', 'cheque', 'cod'];
 

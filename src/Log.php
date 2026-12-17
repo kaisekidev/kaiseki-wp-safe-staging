@@ -18,6 +18,7 @@ use function random_bytes;
 use function serialize;
 use function time;
 use function update_option;
+use function wp_installing;
 use function wp_json_encode;
 
 use const JSON_INVALID_UTF8_SUBSTITUTE;
@@ -43,7 +44,7 @@ final class Log
     {
         // Once a day on any request: the log must get shorter without cron and without new entries.
         add_action('init', function (): void {
-            if (get_option(self::CLEANED) === gmdate('Y-m-d')) {
+            if (wp_installing() || get_option(self::CLEANED) === gmdate('Y-m-d')) {
                 return;
             }
             update_option(self::CLEANED, gmdate('Y-m-d'));
