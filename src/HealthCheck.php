@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Kaiseki\WordPress\SafeStaging;
 
+use function array_filter;
 use function array_unique;
 use function array_values;
 use function basename;
@@ -33,10 +34,10 @@ final class HealthCheck
             $problems = [...$problems, ...$config->errors()];
         }
         if ($environment->isProtected) {
-            $problems = [...$problems, ...self::problemsOfProtectedSite()];
+            $problems = [...$problems, StageCheck::pageCacheProblem($environment), ...self::problemsOfProtectedSite()];
         }
 
-        return array_values(array_unique($problems));
+        return array_values(array_unique(array_filter($problems, is_string(...))));
     }
 
     /**
@@ -55,8 +56,7 @@ final class HealthCheck
         }
         foreach (get_included_files() as $file) {
             if (basename($file) === 'advanced-cache.php') {
-                $problems[] = 'A page cache runs (advanced-cache.php). Set WP_CACHE to false on this site: '
-                    . 'cached pages skip the protection.';
+                $problems[] = 'A page cache runs (advanced-cache.php): its pages skip the protection.';
             }
         }
         foreach (['wp-rocket', 'supercache', 'cache-enabler'] as $folder) {

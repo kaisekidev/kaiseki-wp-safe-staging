@@ -68,7 +68,6 @@
         "is_admin",
         "is_blog_installed",
         "is_user_logged_in",
-        "load_muplugin_textdomain",
         "nocache_headers",
         "number_format_i18n",
         "remove_action",
@@ -91,7 +90,10 @@
         "wp_safe_redirect",
         "wp_send_json",
         "wp_unslash",
-        "wpdb"
+        "wpdb",
+        "WP_CACHE",
+        "load_textdomain",
+        "determine_locale"
     ],
     "php-core-extensions": [
         "Core",

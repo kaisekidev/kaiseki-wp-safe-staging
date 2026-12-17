@@ -1,18 +1,26 @@
 <?php
 
 /**
- * Composer loads this file before WordPress starts.
+ * Keeps the page cache off on a protected site.
  *
  * WordPress loads the page cache (advanced-cache.php) before any plugin, so a must-use plugin is
- * too late to stop it: a cached page would go out without a check. This file leaves a filter for
- * WordPress that keeps the page cache off on a protected site.
+ * too late to stop it: an old cached page would go out without a check. A project with a page cache
+ * loads this file in its configuration, before WordPress starts. It leaves a filter for WordPress.
  */
 
 declare(strict_types=1);
 
+use Kaiseki\WordPress\SafeStaging\Environment;
+
 (static function (): void {
-    $keepOff = static fn(mixed $isEnabled): bool => $isEnabled === true
-        && !Kaiseki\WordPress\SafeStaging\Environment::current()->isProtected;
+    define('SAFE_STAGING_EARLY', true);
+    $keepOff = static function (mixed $isEnabled): bool {
+        if (!class_exists(Environment::class)) {
+            require_once __DIR__ . '/src/Environment.php';
+        }
+
+        return $isEnabled === true && !Environment::current()->isProtected;
+    };
 
     if (function_exists('add_filter')) {
         add_filter('enable_loading_advanced_cache_dropin', $keepOff, PHP_INT_MAX);

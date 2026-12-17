@@ -54,10 +54,11 @@ try {
             ? SAFE_STAGING_CONFIG
             : $root . '/config/safe-staging.php'
     );
-    $problems = StageCheck::problems($environment, $stage);
-    if ($environment->problem !== null) {
-        $problems[] = $environment->problem;
-    }
+    $problems = array_filter([
+        ...StageCheck::problems($environment, $stage),
+        StageCheck::pageCacheProblem($environment),
+        $environment->problem,
+    ], is_string(...));
     if ($environment->settings !== null) {
         $problems = [...$problems, ...(new Config($environment->settings))->errors()];
     }

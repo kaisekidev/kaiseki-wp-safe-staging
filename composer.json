@@ -65,10 +65,7 @@
   "autoload": {
     "psr-4": {
       "Kaiseki\\WordPress\\SafeStaging\\": "src"
-    },
-    "files": [
-      "early.php"
-    ]
+    }
   },
   "autoload-dev": {
     "psr-4": {

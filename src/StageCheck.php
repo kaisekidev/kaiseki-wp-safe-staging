@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Kaiseki\WordPress\SafeStaging;
 
+use function defined;
+use function in_array;
 use function sprintf;
 
 /**
@@ -44,5 +46,21 @@ final class StageCheck
         }
 
         return $problems;
+    }
+
+    /**
+     * The page cache answers before any plugin runs, so only early.php can stop it.
+     *
+     * @param Environment $environment
+     */
+    public static function pageCacheProblem(Environment $environment): ?string
+    {
+        $isOff = !defined('WP_CACHE') || in_array(WP_CACHE, [false, null, 0, '0', ''], true);
+        if ($isOff || !$environment->isProtected || defined('SAFE_STAGING_EARLY')) {
+            return null;
+        }
+
+        return 'The page cache is on and can send old pages without the protection. '
+            . 'Set WP_CACHE to false on this site, or load early.php in the configuration.';
     }
 }
