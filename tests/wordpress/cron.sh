@@ -73,6 +73,14 @@ foreach (["as_repeated" => [1, 600], "as_single" => [300000000, PHP_INT_MAX], "a
     $date = $wpdb->get_var($wpdb->prepare("SELECT UNIX_TIMESTAMP(scheduled_date_gmt) - UNIX_TIMESTAMP(UTC_TIMESTAMP()) FROM {$wpdb->prefix}actionscheduler_actions WHERE action_id = %d", end($ids)));
     echo (count($ids) === 1 && $date >= $min && $date <= $max ? "ok   " : "FAIL "), " open: action $name waits (", count($ids), " × $date s)\n";
 }'
+# In one process, so that no other one runs the new jobs before this check sees them.
+ok "open: opening again leaves new jobs alone" "1 1" "$(wp eval '
+global $wpdb;
+wp_schedule_single_event(time() - 1, "safe_staging_test_new"); as_schedule_single_action(time() - 1, "safe_staging_test_new");
+WP_CLI::runcommand("staging allow cron --quiet", ["launch" => false]);
+$action = $wpdb->get_var("SELECT scheduled_date_gmt <= UTC_TIMESTAMP() FROM {$wpdb->prefix}actionscheduler_actions WHERE hook = \"safe_staging_test_new\" AND status = \"pending\"");
+echo (int)(wp_next_scheduled("safe_staging_test_new") <= time()), " ", (int)$action;
+wp_unschedule_hook("safe_staging_test_new"); as_unschedule_all_actions("safe_staging_test_new");' | tail -1)"
 # WordPress starts cron at most once a minute, also from WP-CLI. Take over that start.
 wp eval 'delete_transient("doing_cron"); wp_schedule_single_event(time() - 1, "safe_staging_test_new");'
 call "$@" "$url?doing_wp_cron=$(wp eval 'echo get_transient("doing_cron");')" >/dev/null; sleep 2

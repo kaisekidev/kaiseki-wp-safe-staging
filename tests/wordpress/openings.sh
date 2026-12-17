@@ -38,6 +38,11 @@ ok "… although the row is the same" "$good" "$(row)"
 
 wp staging allow mail --for=1m >/dev/null; ok "a short opening is open" "mail" "$(open)"
 sleep 61; ok "… and ends by itself" "" "$(open)"
+wp staging allow mail >/dev/null
+wp eval 'wp_cache_set("safe_staging_openings", "[]", "options"); WP_CLI::runcommand("staging close all", ["launch" => false]);' >/dev/null
+ok "an old value in the object cache does not keep mail open" "" "$(open)"
+wp eval 'wp_cache_set("safe_staging_openings", "x", "options"); WP_CLI::runcommand("staging allow mail", ["launch" => false]);' >/dev/null
+ok "… and does not stop an opening" "mail" "$(open)"
 wp staging allow cron >/dev/null; wp staging allow mail >/dev/null
 wp staging close mail >/dev/null; ok "one kind closes" "cron" "$(open)"
 wp staging close all >/dev/null; ok "all close" "" "$(open)"

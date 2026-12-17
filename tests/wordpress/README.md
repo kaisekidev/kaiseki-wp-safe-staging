@@ -12,4 +12,6 @@ bash run.sh https://shop.ddev.site ''      # classic WordPress
 bash run.sh https://shop.ddev.site /wp     # Bedrock
 ```
 
+`broken.sh` breaks and removes each file of the package, one at a time, with a page cache on. It needs a site of its own with the package as a real folder, not a link. Run it once for a protected site and once for production; its first lines say how.
+
 `production.php` checks the other side. Set the environment to `production` and list the host of the site in `production_hosts`, then run `wp eval-file --use-include production.php`.

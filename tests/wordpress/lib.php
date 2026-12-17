@@ -13,6 +13,8 @@ function ok(string $name, bool $isTrue, mixed $seen = null): void
 
 /**
  * What really left PHP as mail: the messages in Mailpit.
+ *
+ * @param string $path
  */
 function mailpit(string $path = 'messages'): array
 {
@@ -47,6 +49,8 @@ function clear_received(): void
 
 /**
  * The value of a private property or the result of "wp staging": the state as another process sees it.
+ *
+ * @param string $command
  */
 function staging(string $command): string
 {
