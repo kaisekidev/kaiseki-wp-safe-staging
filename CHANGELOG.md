@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file, in reverse chronological order by release.
 
+## 1.0.0 - 2026-12-18
+
+First release.
+
+- On staging and local sites, mail, cron jobs and requests to other servers are blocked. Payments work only in test mode.
+- Staging sites are closed to visitors. Local sites stay open.
+- The protection is code, so a copy of the production database cannot switch it off.
+- An administrator with an allowed address can open mail, cron, visitors or a service for a limited time. Then it closes again by itself.
+- `wp staging check` shows if a site is protected.
+
 ## Unreleased
 
 ### Added
